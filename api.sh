@@ -307,7 +307,7 @@ help() {
   sed -rn 's/^### ?//;T;p;' "$0"
 }
 check_local_pid() {
-  zpid=$(pgrep -f "zerotier-one")
+  zpid=$(pgrep -f "${MODDIR}/zerotier-one")
   if [ -z "$zpid" ]; then
     echo "{}"
     exit 0
