@@ -15,7 +15,7 @@ fi
 
 current_time=$(date +"%I:%M %P")
 
-zpid=$( $busybox pgrep -f "zerotier-one")
+zpid=$( $busybox pgrep -f "${MODDIR}/zerotier-one" )
 if [ -z $zpid ]; then
   echo "${current_time} start service"
   $MODDIR/zerotier.sh start
