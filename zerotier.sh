@@ -66,7 +66,7 @@ start_inotifyd() {
 }
 
 stop_service() {
-  zpid=$(pgrep -f "zerotier-one")
+  zpid=$(pgrep -f "${MODDIR}/zerotier-one")
   if [ -z $zpid ]; then
     echo "service is stop"
   else
@@ -87,7 +87,7 @@ stop_service() {
   echo done.
 }
 status_service() {
-  zpid=$(pgrep -f "zerotier-one")
+  zpid=$(pgrep -f "${MODDIR}/zerotier-one")
   uninstallKeep=true
   if [ ! -f "${KEEP_ON_UNINSTALL}" ]; then
     uninstallKeep=false
@@ -125,7 +125,7 @@ status_service() {
   echo $data
 }
 start_service() {
-  zpid=$(pgrep -f "zerotier-one")
+  zpid=$(pgrep -f "${MODDIR}/zerotier-one")
   if [ -z $zpid ]; then
     if [ -f "${ALLOW_9993}" ]; then
       # set firewall
