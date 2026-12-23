@@ -21,7 +21,7 @@
     "svelte-check": "^4.3.4",
     "tailwindcss": "^4.1.18",
     "typescript": "~5.9.3",
-    "vite": "^7.3.6"
+    "vite": "^7.3.8"
   },
   "dependencies": {
     "bits-ui": "^2.15.5",
@@ -32,5 +32,10 @@
     "svelte-i18n": "^4.0.1",
     "svelte-spa-router": "^4.0.1",
     "tailwind-merge": "^3.4.0"
+  },
+  "overrides": {
+    "svelte-i18n": {
+      "esbuild": "^0.28.2"
+    }
   }
 }
