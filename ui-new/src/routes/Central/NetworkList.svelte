@@ -46,7 +46,7 @@
     try {
       await CentralApi.setApiToken(apiTokenInput);
       zerotierStore.setApiToken(apiTokenInput);
-      await zerotierStore.loadCentralNetworks();
+      await refreshCentral();
     } catch (e) {
       console.error(e);
     } finally {

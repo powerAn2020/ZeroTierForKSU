@@ -42,12 +42,89 @@ export class KsuApi {
     }
   }
 
+  private static execViaSpawn(
+    cmd: string,
+    timeoutMs: number = 35000,
+  ): Promise<{ errno: number; stdout: string; stderr: string }> {
+    return new Promise((resolve, reject) => {
+      const stdoutLines: string[] = [];
+      const stderrLines: string[] = [];
+      let spawnErrorMsg = "";
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+
+      const finish = (fn: () => void) => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        fn();
+      };
+
+      timer = setTimeout(() => {
+        finish(() =>
+          resolve({
+            errno: 124,
+            stdout: stdoutLines.join("\n"),
+            stderr:
+              stderrLines.join("\n") ||
+              spawnErrorMsg ||
+              `Command timed out after ${Math.round(timeoutMs / 1000)}s`,
+          }),
+        );
+      }, timeoutMs);
+
+      try {
+        const child: any = spawn(cmd, []);
+        if (!child) {
+          finish(() => resolve({ errno: 0, stdout: "", stderr: "" }));
+          return;
+        }
+
+        child.stdout?.on("data", (data: string) => {
+          stdoutLines.push(String(data));
+        });
+
+        child.stderr?.on("data", (data: string) => {
+          stderrLines.push(String(data));
+        });
+
+        child.on("error", (err: any) => {
+          if (err?.message) {
+            spawnErrorMsg = String(err.message);
+          }
+          if (err && typeof err.exitCode !== "number") {
+            finish(() =>
+              reject(err instanceof Error ? err : new Error(String(err))),
+            );
+          }
+        });
+
+        child.on("exit", (code: number) => {
+          const errno = typeof code === "number" ? code : 1;
+          const stdout = stdoutLines.join("\n");
+          const stderr = stderrLines.join("\n") || spawnErrorMsg;
+          finish(() => resolve({ errno, stdout, stderr }));
+        });
+      } catch (error) {
+        finish(() => reject(error));
+      }
+    });
+  }
+
   static async exec(cmd: string): Promise<string> {
     try {
       // @ts-ignore
       if (typeof ksu !== 'undefined') {
         if (this.debug) console.log(`[KSU] >>> Executing: ${cmd}`);
-        const { errno, stdout, stderr } = await exec(cmd);
+        const hasSpawn = typeof (globalThis as any).ksu?.spawn === 'function';
+        let result: { errno: number; stdout: string; stderr: string };
+        if (hasSpawn) {
+          result = await this.execViaSpawn(cmd);
+        } else {
+          await new Promise((r) => setTimeout(r, 0));
+          result = await exec(cmd);
+        }
+        const { errno, stdout, stderr } = result;
         if (errno === 0) {
           if (this.debug) console.log(`[KSU] <<< Output (${cmd}):`, stdout);
           return stdout;
@@ -105,11 +182,15 @@ export class KsuApi {
 
   static async spawnAsync(cmd: string, args: string[], timeout: number = 5000): Promise<string> {
     return new Promise((resolve, reject) => {
-      let stdout = "";
-      let stderr = "";
-      let timer: any;
+      const stdoutLines: string[] = [];
+      const stderrLines: string[] = [];
+      let spawnErrorMsg = "";
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
 
       const finish = (result: string, isError: boolean) => {
+        if (settled) return;
+        settled = true;
         if (timer) clearTimeout(timer);
         if (isError) reject(new Error(result));
         else resolve(result);
@@ -117,7 +198,7 @@ export class KsuApi {
 
       this.spawn(cmd, args).then((child) => {
         if (!child) {
-          resolve("");
+          finish("", false);
           return;
         }
 
@@ -126,22 +207,33 @@ export class KsuApi {
           finish(`Command timeout: ${cmd} ${args.join(' ')}`, true);
         }, timeout);
 
-        child.on('stdout', (data: string) => {
-          stdout += data;
+        child.stdout?.on('data', (data: string) => {
+          stdoutLines.push(String(data));
         });
 
-        child.on('stderr', (data: string) => {
-          stderr += data;
+        child.stderr?.on('data', (data: string) => {
+          stderrLines.push(String(data));
+        });
+
+        child.on('error', (err: any) => {
+          if (err?.message) {
+            spawnErrorMsg = String(err.message);
+          }
+          if (err && typeof err.exitCode !== 'number') {
+            finish(err instanceof Error ? err.message : String(err), true);
+          }
         });
 
         child.on('exit', (code: number) => {
           if (code === 0) {
-            finish(stdout, false);
+            finish(stdoutLines.join('\n'), false);
           } else {
-            finish(stderr || `Process exited with code ${code}`, true);
+            finish(stderrLines.join('\n') || spawnErrorMsg || `Process exited with code ${code}`, true);
           }
         });
-      }).catch(reject);
+      }).catch((err) => {
+        finish(err instanceof Error ? err.message : String(err), true);
+      });
     });
   }
 
