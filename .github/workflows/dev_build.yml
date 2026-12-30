@@ -217,7 +217,7 @@ jobs:
           echo "versionCode=${MODULE_VERSION}" >> module.prop
           echo 'author=powerAn2020' >> module.prop
           echo "description=ZeroTier(${VERSION}) with UI interface (DEV)" >> module.prop
-          echo 'updateJson=https://github.com/powerAn2020/ZeroTierForKSU/releases/download/${{ env.MODULE_VERSION }}/update_arm64_dev.json' >> module.prop
+          echo "updateJson=https://raw.githubusercontent.com/${{ github.repository }}/update/update_arm64_dev.json" >> module.prop
           echo 'arch=arm64' >> module.prop
 
           bash build.sh ZeroTierForKSU-arm64-${{ env.MODULE_VERSION }}.zip
@@ -238,7 +238,7 @@ jobs:
           echo "versionCode=${MODULE_VERSION}" >> module.prop
           echo 'author=powerAn2020' >> module.prop
           echo "description=ZeroTier(${VERSION}) with UI interface (DEV)" >> module.prop
-          echo 'updateJson=https://github.com/powerAn2020/ZeroTierForKSU/releases/download/${{ env.MODULE_VERSION }}/update_arm_dev.json' >> module.prop
+          echo "updateJson=https://raw.githubusercontent.com/${{ github.repository }}/update/update_arm_dev.json" >> module.prop
           echo 'arch=arm' >> module.prop
 
           bash build.sh ZeroTierForKSU-arm-${{ env.MODULE_VERSION }}.zip
@@ -269,7 +269,7 @@ jobs:
           if [ "${{ inputs.manual_release }}" = "true" ]; then
             ARM64_URL="https://github.com/${{ github.repository }}/releases/download/${{ env.MODULE_VERSION }}/ZeroTierForKSU-arm64-${{ env.MODULE_VERSION }}.zip"
             ARM_URL="https://github.com/${{ github.repository }}/releases/download/${{ env.MODULE_VERSION }}/ZeroTierForKSU-arm-${{ env.MODULE_VERSION }}.zip"
-            CHANGELOG_URL="https://github.com/${{ github.repository }}/releases/download/${{ env.MODULE_VERSION }}/changelog_dev.md"
+            CHANGELOG_URL="https://raw.githubusercontent.com/${{ github.repository }}/update/changelog_dev.md"
           else
             ARM64_URL="${{ steps.arm64-zip.outputs.artifact-url }}"
             ARM_URL="${{ steps.arm-zip.outputs.artifact-url }}"
@@ -301,3 +301,34 @@ jobs:
             update_arm64_dev.json
             update_arm_dev.json
             changelog_dev.md
+
+      - name: Publish update metadata to update branch
+        if: github.event_name == 'workflow_dispatch' && inputs.manual_release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          META_DIR="/tmp/update-meta"
+          rm -rf "$META_DIR"
+          mkdir -p "$META_DIR"
+          cd "$META_DIR"
+          git init
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git"
+          if git ls-remote --exit-code --heads origin update >/dev/null 2>&1; then
+            git fetch --depth=1 origin update
+            git checkout -B update FETCH_HEAD
+          else
+            git checkout --orphan update
+          fi
+          cp "${GITHUB_WORKSPACE}/update_arm64_dev.json" ./update_arm64_dev.json
+          cp "${GITHUB_WORKSPACE}/update_arm_dev.json" ./update_arm_dev.json
+          cp "${GITHUB_WORKSPACE}/changelog_dev.md" ./changelog_dev.md
+          git add update_arm64_dev.json update_arm_dev.json changelog_dev.md
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(update): publish dev ${VERSION}(${MODULE_VERSION}) metadata"
+            git push origin update
+          else
+            echo "No metadata changes to push"
+          fi

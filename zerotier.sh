@@ -191,9 +191,9 @@ switch_brach(){
   fi
 
   if [ "$version" = "main" ]; then
-    target_url="https://raw.githubusercontent.com/powerAn2020/ZeroTierOneForKSU/main/update_${arch}.json"
+    target_url="https://raw.githubusercontent.com/powerAn2020/ZeroTierForKSU/main/update_${arch}.json"
   else
-    target_url="https://raw.githubusercontent.com/powerAn2020/ZeroTierOneForKSU/dev/update_${arch}_dev.json"
+    target_url="https://raw.githubusercontent.com/powerAn2020/ZeroTierForKSU/update/update_${arch}_dev.json"
   fi
 
   if [ -f "${MODDIR}/module.prop" ]; then
