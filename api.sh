@@ -114,62 +114,25 @@ PIDFILE=$ZTPATH/zerotier-one.pid
 ZEROTIERD=$MODDIR/zerotier-one
 SECRETFILE=$ZTPATH/authtoken.secret
 TOKENAUTH=$ZTPATH/TOKENAUTH
-TOKEN=""
-if [ -f "${SECRETFILE}" ]; then
-  TOKEN=$(cat "${SECRETFILE}")
-fi
-apiToken=""
-if [ -f "${TOKENAUTH}" ]; then
-  apiToken=$(grep -v '^[[:space:]]*$' "${TOKENAUTH}" | tr -d ' \t\r\n')
-fi
+TOKEN=$(cat ${SECRETFILE})
+apiToken=$(grep -v '^[[:space:]]*$' $TOKENAUTH)
 DNSFILE=$ZTPATH/DNS
-DNS=""
 if [ -f "$DNSFILE" ]; then
-  DNS=$(grep -v '^[[:space:]]*$' "$DNSFILE" | tr '\n' ',' | tr -d ' \t\r' | sed 's/,,*/,/g; s/^,//; s/,$//')
+  DNS=$(grep -v '^[[:space:]]*$' "$DNSFILE" | tr -d '\r\n')
 fi
-if [ -z "$DNS" ]; then
-  dns1=$(getprop net.dns1 2>/dev/null | tr -d ' \t\r\n')
-  dns2=$(getprop net.dns2 2>/dev/null | tr -d ' \t\r\n')
-  if [ -n "$dns1" ] && [ -n "$dns2" ]; then
-    DNS="${dns1},${dns2}"
-  elif [ -n "$dns1" ]; then
-    DNS="${dns1}"
-  elif [ -n "$dns2" ]; then
-    DNS="${dns2}"
-  fi
-fi
-if [ -z "$DNS" ] && [ ! -s "/etc/resolv.conf" ]; then
-  DNS="223.5.5.5,119.29.29.29,1.1.1.1,8.8.8.8"
+if [ -n "$DNS" ]; then
+  CurlBIN="${MODDIR}/bin/curl -s -A 'ZerotierForKSU' --connect-timeout 10 --max-time 20 --dns-servers ${DNS}"
+else
+  CurlBIN="${MODDIR}/bin/curl -s -A 'ZerotierForKSU' --connect-timeout 10 --max-time 20"
 fi
 localAPIBase='http://127.0.0.1:9993'
 remoteAPIBase='https://api.zerotier.com/api/v1'
 if [ -f "${MODDIR}/bin/cacert.pem" ]; then
   export CURL_CA_BUNDLE="${MODDIR}/bin/cacert.pem"
 fi
-
-local_curl() {
-  "${MODDIR}/bin/curl" -sS -A ZerotierForKSU --connect-timeout 3 --max-time 8 "$@"
-}
-
-remote_curl() {
-  if [ -n "$DNS" ]; then
-    "${MODDIR}/bin/curl" -sS -A ZerotierForKSU --connect-timeout 8 --max-time 15 --dns-servers "${DNS}" "$@"
-  else
-    "${MODDIR}/bin/curl" -sS -A ZerotierForKSU --connect-timeout 8 --max-time 15 "$@"
-  fi
-  rc=$?
-  if [ $rc -eq 6 ]; then
-    fallback_dns="223.5.5.5,119.29.29.29,1.1.1.1,8.8.8.8"
-    if [ "$DNS" != "$fallback_dns" ]; then
-      "${MODDIR}/bin/curl" -sS -A ZerotierForKSU --connect-timeout 8 --max-time 15 --dns-servers "${fallback_dns}" "$@"
-      rc=$?
-    fi
-  fi
-  return $rc
-}
 # =========================== local service ===========================
 local_status() {
-  res=$(local_curl -H "X-ZT1-Auth: $TOKEN" "${localAPIBase}/status" 2>/dev/null)
+  res=$($CurlBIN -H "X-ZT1-Auth: $TOKEN" ${localAPIBase}/status 2>/dev/null)
   if [ $? -ne 0 ] || [ -z "$res" ]; then
     echo "{}"
     return 0
@@ -182,14 +145,14 @@ local_networks() {
   # $2 jsondata {}
   # $3 /networkid
   if [ "$1" = "GET" -o "$1" = "DELETE" ]; then
-    local_curl -X "$1" -H "X-ZT1-Auth: $TOKEN" "${localAPIBase}/network${3}"
+    $CurlBIN -X $1 -H "X-ZT1-Auth: $TOKEN" ${localAPIBase}/network${3}
   else
-    local_curl -X "$1" -H "X-ZT1-Auth: $TOKEN" -H "Content-Type:application/json" -d "$2" "${localAPIBase}/network${3}"
+    $CurlBIN -X $1 -H "X-ZT1-Auth: $TOKEN" -H "Content-Type:application/json" -d "$2" ${localAPIBase}/network$3
   fi
 }
 
 local_peer() {
-  local_curl -H "X-ZT1-Auth: $TOKEN" "${localAPIBase}/peer"
+  $CurlBIN -H "X-ZT1-Auth: $TOKEN" ${localAPIBase}/peer
 }
 # $1 :A 和 D
 local_firewall() {
@@ -238,7 +201,7 @@ local_router() {
 
     if [ "$2" = "A" ]; then
       # Fetch joined networks
-      networks_json=$(local_curl -H "X-ZT1-Auth: $TOKEN" "${localAPIBase}/network")
+      networks_json=$($CurlBIN -H "X-ZT1-Auth: $TOKEN" ${localAPIBase}/network)
       if [ -z "$networks_json" ]; then
         echo "Error: failed to query local networks"
         exit 1
@@ -251,7 +214,7 @@ local_router() {
 
       for nwid in $nwids; do
         # Query individual network for clean per-network JSON
-        net_json=$(local_curl -H "X-ZT1-Auth: $TOKEN" "${localAPIBase}/network/${nwid}")
+        net_json=$($CurlBIN -H "X-ZT1-Auth: $TOKEN" ${localAPIBase}/network/${nwid})
 
         # Extract portDeviceName
         zt_dev=$(echo "$net_json" | tr '{}[],' '\n' | $busybox awk -F: '/"portDeviceName"/ { gsub(/"/,"",$2); print $2 }')
@@ -363,9 +326,9 @@ api_networks() {
   # $2 jsondata {}
   # $3 /networkid
   if [ "$1" = "GET" -o "$1" = "DELETE" ]; then
-    remote_curl -X "$1" -H "Authorization: token $apiToken" "${remoteAPIBase}/network${3}"
+    $CurlBIN -X $1 -H "Authorization: token $apiToken" ${remoteAPIBase}/network${3}
   else
-    remote_curl -X "$1" -H "Content-Type:application/json" -H "Authorization: token $apiToken" -d "$2" "${remoteAPIBase}/network${3}"
+    $CurlBIN -X $1 -H "Content-Type:application/json" -H "Authorization: token $apiToken" -d "$2" ${remoteAPIBase}/network${3}
   fi
 }
 
@@ -375,13 +338,13 @@ api_members() {
   # $3 /memberID
   # $4 jsondata {}
   if [ "$1" = "GET" -o "$1" = "DELETE" ]; then
-    remote_curl -X "$1" -H "Authorization: token $apiToken" "${remoteAPIBase}/network/${2}/member${3}"
+    $CurlBIN -X ${1} -H "Authorization: token $apiToken" ${remoteAPIBase}/network/${2}/member${3}
   else
-    remote_curl -X "$1" -H "Content-Type:application/json" -H "Authorization: token $apiToken" -d "$4" "${remoteAPIBase}/network/${2}/member${3}"
+    $CurlBIN -X $1 -H "Content-Type:application/json" -H "Authorization: token $apiToken" -d "$4" ${remoteAPIBase}/network/${2}/member${3}
   fi
 }
 remote_status() {
-  remote_curl -X GET -H "Authorization: token $apiToken" "${remoteAPIBase}/status"
+  $CurlBIN -X GET -H "Authorization: token $apiToken" ${remoteAPIBase}/status
 }
 check_apiToken() {
   if [ ! -f ${TOKENAUTH} -o -z "$apiToken" ]; then
