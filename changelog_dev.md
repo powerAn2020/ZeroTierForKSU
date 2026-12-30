@@ -31,3 +31,5 @@ Recommended actions for ZeroTier Central users:
    Mobile performance improvements: lazy-mounted Keep-Alive for the 4 bottom tabs, deferred KSU calls after first paint, removed heavy `backdrop-blur` on persistent bars, and smoothed progress bar / start button transitions
 6. 稳定性与缺陷修复：分离 `api.sh` 读写进程检查防止后台 `zerotier-one` 被杀后写操作假成功丢暂存；修复 Central DNS「添加服务器」无反应；修复设置中更新通道无法记忆；补全全站国际化词条  
    Stability & bug fixes: separate read/write PID checks in `api.sh` to prevent silent failures and lost snapshots when `zerotier-one` is killed; fix Central DNS "Add Server" button; persist update channel selection in `zerotier.sh`; complete missing i18n strings across UI
+7. Central 加载与交互优化：WebUI 命令执行改为异步非阻塞 `ksu.spawn` 彻底消除加载期间页面卡死与重试无响应；放宽 `curl` 连接/总超时并兼容本地无 `cacert.pem` 场景；补充 Central 错误卡片、重试按钮与空状态，仪表盘未完成加载时显示 `-`  
+   Central loading & responsiveness: switch WebUI command execution to non-blocking `ksu.spawn` to eliminate UI freezes and unresponsive retries; increase `curl` connect/total timeouts and guard optional `cacert.pem`; add Central error card with retry button and empty state, and show `-` on Dashboard until loaded
