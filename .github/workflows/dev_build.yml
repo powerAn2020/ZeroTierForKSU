@@ -49,10 +49,16 @@ jobs:
 
       - name: Determine Versions
         id: set_version
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           zerotier_latest_version="${{ inputs.zt_version }}"
           if [ -z "${zerotier_latest_version}" ]; then
-            zerotier_latest_version=$(wget --no-check-certificate -qO- "https://api.github.com/repos/zerotier/ZeroTierOne/releases" | grep "tag_name" | grep -oE "[0-9.]*" | head -1)
+            zerotier_latest_version=$(curl -fsSL -H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/zerotier/ZeroTierOne/releases/latest" | jq -r '.tag_name // empty')
+          fi
+          if [ -z "${zerotier_latest_version}" ]; then
+            echo "Error: failed to determine ZeroTierOne latest version" >&2
+            exit 1
           fi
           versionCode=$(expr 10000 + $(git rev-list --count HEAD) + 200)
           echo "version=${zerotier_latest_version}" >> $GITHUB_OUTPUT
@@ -128,9 +134,15 @@ jobs:
           rm -f toolchain.tar
 
       - name: Download static curl and cacert
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p bin
-          latest_version=$(wget --no-check-certificate -qO- "https://api.github.com/repos/stunnel/static-curl/releases" | grep "tag_name" | grep -oE "[0-9.]*" | head -1)
+          latest_version=$(curl -fsSL -H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/stunnel/static-curl/releases/latest" | jq -r '.tag_name // empty')
+          if [ -z "${latest_version}" ]; then
+            echo "Error: failed to determine static-curl latest version" >&2
+            exit 1
+          fi
           download_link="https://github.com/stunnel/static-curl/releases/download/${latest_version}/curl-linux-${{ matrix.curl_arch }}-${latest_version}.tar.xz"
           echo "Downloading ${download_link}"
           wget -O curl.tar.xz "${download_link}"
