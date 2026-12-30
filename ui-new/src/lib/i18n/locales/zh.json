@@ -12,11 +12,16 @@
     "unknown": "未知",
     "time": {
       "justNow": "刚刚",
+      "never": "从未",
       "ago": "前",
       "seconds": "秒",
       "minutes": "分",
       "hours": "小时",
       "days": "天"
+    },
+    "networkType": {
+      "private": "私有",
+      "public": "公开"
     }
   },
   "nav": {
@@ -115,7 +120,8 @@
       "networks": "网络",
       "central": "Central"
     },
-    "copied": "节点 ID 已复制到剪贴板"
+    "copied": "节点 ID 已复制到剪贴板",
+    "copyFailed": "复制节点 ID 失败"
   },
   "local": {
     "title": "本地网络",
@@ -126,6 +132,32 @@
     "networkId": "网络 ID (16 字符)",
     "moonId": "Moon ID (10 字符)",
     "noNetworks": "未加入任何网络。",
+    "noIp": "未分配 IP",
+    "joinSuccess": "加入网络成功",
+    "joinFailed": "加入网络失败: {error}",
+    "paused": "已禁用",
+    "actions": {
+      "pause": "禁用",
+      "resume": "启用",
+      "delete": "删除"
+    },
+    "pause": {
+      "title": "禁用网络",
+      "message": "确定要禁用此网络吗？配置将保留在本地，可随时一键重新启用。",
+      "confirm": "禁用"
+    },
+    "delete": {
+      "title": "删除网络",
+      "message": "确定要离开并彻底删除此网络记录吗？此操作无法撤销。",
+      "pausedMessage": "确定要彻底删除此已禁用的网络记录吗？此操作无法撤销。",
+      "confirm": "删除"
+    },
+    "pauseSuccess": "已禁用网络",
+    "pauseFailed": "禁用网络失败: {error}",
+    "resumeSuccess": "已启用网络",
+    "resumeFailed": "启用网络失败: {error}",
+    "deleteSuccess": "已删除网络",
+    "deleteFailed": "删除网络失败: {error}",
     "leave": {
       "title": "离开网络",
       "message": "确定要离开此网络吗？此操作无法撤销。",
@@ -135,11 +167,37 @@
   "moons": {
     "title": "Moon 节点",
     "noMoons": "未加入任何 Moon 节点。",
+    "paused": "已禁用",
+    "pausedHint": "已禁用，点击连接图标可重新启用",
+    "actions": {
+      "pause": "禁用",
+      "resume": "启用",
+      "delete": "删除"
+    },
+    "pause": {
+      "title": "禁用 Moon",
+      "message": "确定要禁用 Moon {id} 吗？记录将保留在本地，可随时重新启用。",
+      "confirm": "禁用"
+    },
+    "delete": {
+      "title": "删除 Moon",
+      "message": "确定要退出并彻底删除 Moon {id} 记录吗？此操作无法撤销。",
+      "pausedMessage": "确定要彻底删除已禁用的 Moon {id} 记录吗？此操作无法撤销。",
+      "confirm": "删除"
+    },
+    "pauseSuccess": "已禁用 Moon {id}",
+    "pauseFailed": "禁用 Moon 失败: {error}",
+    "resumeSuccess": "已启用 Moon {id}",
+    "resumeFailed": "启用 Moon 失败: {error}",
+    "deleteSuccess": "已删除 Moon {id}",
+    "deleteFailed": "删除 Moon 失败: {error}",
     "unorbit": {
       "title": "退出 Moon",
       "message": "确定要退出 Moon {id} 吗？",
       "confirm": "退出"
     },
+    "orbitSuccess": "已加入 Moon {id}",
+    "orbitFailed": "加入 Moon 失败: {error}",
     "unorbitSuccess": "已退出 Moon {id}",
     "unorbitFailed": "退出 Moon 失败: {error}",
     "version": "版本",
@@ -165,6 +223,7 @@
   "localSettings": {
     "title": "设置",
     "notFound": "本地未找到网络。",
+    "updateFailed": "更新网络设置失败: {error}",
     "managed": {
       "title": "允许被管地址",
       "desc": "允许 ZeroTier 为此设备分配 IP 地址。"
@@ -208,7 +267,9 @@
     "type": {
       "private": "私有",
       "public": "公开"
-    }
+    },
+    "createFailed": "创建网络失败: {error}",
+    "deleteFailed": "删除网络失败: {error}"
   },
   "centralMembers": {
     "title": "成员",
@@ -231,10 +292,15 @@
       "title": "删除成员",
       "message": "确定要从网络中移除此成员吗？",
       "confirm": "删除"
-    }
+    },
+    "loadFailed": "加载成员失败: {error}",
+    "saveFailed": "保存修改失败: {error}",
+    "deleteFailed": "删除成员失败: {error}"
   },
   "centralSettings": {
     "title": "网络设置",
+    "loadFailed": "加载网络失败: {error}",
+    "saveFailed": "保存设置失败: {error}",
     "general": {
       "title": "常规",
       "name": "名称",
@@ -246,7 +312,8 @@
       "title": "IPv4 分配",
       "ztManaged": "ZeroTier 管理",
       "pools": "分配池",
-      "addCidr": "通过 CIDR 添加池"
+      "addCidr": "通过 CIDR 添加池",
+      "invalidCidr": "无效的 CIDR: {error}"
     },
     "ipv6": {
       "title": "IPv6 分配",
@@ -257,7 +324,8 @@
     "routes": {
       "title": "管理路由",
       "target": "目标 (CIDR)",
-      "via": "网关 (可选)"
+      "via": "网关 (可选)",
+      "targetRequired": "目标路由不能为空"
     },
     "dns": {
       "title": "DNS 配置",

@@ -4,6 +4,7 @@
   import { t } from "svelte-i18n";
   import { ArrowLeft, Globe, Zap, Cpu } from "lucide-svelte";
   import Button from "@/lib/components/ui/button/Button.svelte";
+  import PeerCard from "@/lib/components/custom/PeerCard.svelte";
   import { LocalApi } from "@/api/local";
   import { memberCache } from "@/stores/memberCache";
   import type { LocalPeer } from "@/types/zerotier";
@@ -24,24 +25,6 @@
     }
   });
 
-  function formatLatency(ms: number) {
-    if (ms < 0) return "-";
-    if (ms === 0) return "-";
-    return `${ms}ms`;
-  }
-
-  function formatLastSeen(timestamp: number) {
-    if (!timestamp || timestamp <= 0) return "Never";
-    const diff = Date.now() - timestamp;
-    if (diff < 1000) return $t("common.time.justNow");
-    if (diff < 60000)
-      return `${Math.floor(diff / 1000)}${$t("common.time.seconds")} ${$t("common.time.ago")}`;
-    if (diff < 3600000)
-      return `${Math.floor(diff / 60000)}${$t("common.time.minutes")} ${$t("common.time.ago")}`;
-    if (diff < 86400000)
-      return `${Math.floor(diff / 3600000)}${$t("common.time.hours")} ${$t("common.time.ago")}`;
-    return `${Math.floor(diff / 86400000)}${$t("common.time.days")} ${$t("common.time.ago")}`;
-  }
   $: groupedPeers = {
     PLANET: peers.filter((p) => p.role === "PLANET"),
     MOON: peers.filter((p) => p.role === "MOON"),
@@ -68,21 +51,6 @@
       color: "text-green-500",
     },
   ];
-
-  function formatAddress(address: string) {
-    // Check if IPv6 (contains colon and looks long)
-    if (address.includes(":") && address.length > 25) {
-      // Extract IP and Port
-      const parts = address.split("/");
-      const ip = parts[0];
-      const port = parts.length > 1 ? `/${parts[1]}` : "";
-
-      if (ip.length > 15) {
-        return `${ip.substring(0, 8)}...${ip.substring(ip.length - 8)}${port}`;
-      }
-    }
-    return address;
-  }
 </script>
 
 <div class="space-y-6 pb-20">
@@ -128,79 +96,14 @@
               </h3>
               <div class="grid gap-3">
                 {#each groupedPeers[section.key] as peer (peer.id)}
-                  <div
-                    class="bg-card text-card-foreground border rounded-xl p-4 shadow-sm flex flex-col gap-2"
-                  >
-                    <div class="flex justify-between items-start">
-                      <div class="flex items-center gap-2">
-                        <span class="font-mono font-bold text-lg"
-                          >{peer.id}</span
-                        >
-                        {#if $memberCache[peer.id]}
-                          <span
-                            class="text-sm font-bold text-muted-foreground mr-1"
-                            >({$memberCache[peer.id]})</span
-                          >
-                        {/if}
-                        <span
-                          class={cn(
-                            "text-[10px] px-1.5 py-0.5 rounded font-bold uppercase",
-                            peer.role === "PLANET"
-                              ? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
-                              : peer.role === "MOON"
-                                ? "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300"
-                                : "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
-                          )}
-                        >
-                          {peer.role}
-                        </span>
-                      </div>
-                      <div class="text-xs text-muted-foreground">
-                        {peer.version}
-                      </div>
-                    </div>
-
-                    <!-- Paths -->
-                    <div class="text-sm space-y-1 mt-2">
-                      {#each peer.paths as path}
-                        <div class="flex justify-between items-center text-xs">
-                          <span
-                            class="font-mono text-muted-foreground truncate"
-                            title={path.address}
-                          >
-                            {formatAddress(path.address)}
-                          </span>
-                          <div class="flex items-center gap-2 shrink-0 ml-2">
-                            {#if path.active}
-                              <span class="text-green-500 font-bold"
-                                >{$t("peers.active")}</span
-                              >
-                            {/if}
-                            <span
-                              class="font-mono text-[10px] opacity-70 whitespace-nowrap"
-                            >
-                              {formatLastSeen(path.lastReceive)}
-                            </span>
-                          </div>
-                        </div>
-                      {/each}
-                      {#if peer.paths.length === 0}
-                        <div class="text-xs text-muted-foreground italic">
-                          {$t("peers.noPaths")}
-                        </div>
-                      {/if}
-                    </div>
-
-                    <div
-                      class="flex justify-end mt-2 pt-2 border-t border-dashed"
-                    >
-                      <span class="text-xs font-mono text-muted-foreground"
-                        >{$t("peers.latency")}: {formatLatency(
-                          peer.latency,
-                        )}</span
-                      >
-                    </div>
-                  </div>
+                  <PeerCard
+                    id={peer.id}
+                    role={peer.role}
+                    version={peer.version}
+                    latency={peer.latency}
+                    paths={peer.paths}
+                    memberName={$memberCache[peer.id] || ""}
+                  />
                 {/each}
               </div>
             </div>

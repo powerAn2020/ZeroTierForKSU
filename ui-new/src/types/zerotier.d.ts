@@ -49,6 +49,24 @@ export interface LocalPeer {
   }[];
 }
 
+export interface PausedNetwork {
+  id: string;
+  name: string;
+  type: string;
+  assignedAddresses: string[];
+  allowManaged: boolean;
+  allowGlobal: boolean;
+  allowDefault: boolean;
+  allowDNS: boolean;
+  pausedAt?: number;
+}
+
+export interface PausedMoon {
+  id: string;
+  version?: string;
+  pausedAt?: number;
+}
+
 
 export interface CentralNetwork {
   id: string;

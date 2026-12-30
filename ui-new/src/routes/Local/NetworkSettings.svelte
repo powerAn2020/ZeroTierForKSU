@@ -48,7 +48,9 @@
       pop(); // Go back
     } catch (e: any) {
       console.error("Failed to update settings", e);
-      toast.error("Failed to update network settings: " + e.message);
+      toast.error(
+        $t("localSettings.updateFailed", { values: { error: e.message || e } }),
+      );
     } finally {
       saving = false;
     }

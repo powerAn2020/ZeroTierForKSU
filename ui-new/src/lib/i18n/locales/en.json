@@ -12,11 +12,16 @@
     "unknown": "Unknown",
     "time": {
       "justNow": "Just now",
+      "never": "Never",
       "ago": "ago",
       "seconds": "s",
       "minutes": "m",
       "hours": "h",
       "days": "d"
+    },
+    "networkType": {
+      "private": "PRIVATE",
+      "public": "PUBLIC"
     }
   },
   "nav": {
@@ -115,7 +120,8 @@
       "networks": "Networks",
       "central": "Central"
     },
-    "copied": "Node ID copied to clipboard"
+    "copied": "Node ID copied to clipboard",
+    "copyFailed": "Failed to copy Node ID"
   },
   "local": {
     "title": "Local Networks",
@@ -126,6 +132,32 @@
     "networkId": "Network ID (16 chars)",
     "moonId": "Moon ID (10 chars)",
     "noNetworks": "No networks joined.",
+    "noIp": "No IP",
+    "joinSuccess": "Network joined successfully",
+    "joinFailed": "Failed to join network: {error}",
+    "paused": "Disabled",
+    "actions": {
+      "pause": "Disable",
+      "resume": "Enable",
+      "delete": "Delete"
+    },
+    "pause": {
+      "title": "Disable Network",
+      "message": "Disable this network? Its configuration will be saved locally so you can re-enable it anytime.",
+      "confirm": "Disable"
+    },
+    "delete": {
+      "title": "Delete Network",
+      "message": "Are you sure you want to leave and permanently delete this network? This action cannot be undone.",
+      "pausedMessage": "Are you sure you want to permanently delete this disabled network record? This action cannot be undone.",
+      "confirm": "Delete"
+    },
+    "pauseSuccess": "Network disabled",
+    "pauseFailed": "Failed to disable network: {error}",
+    "resumeSuccess": "Network enabled",
+    "resumeFailed": "Failed to enable network: {error}",
+    "deleteSuccess": "Deleted network",
+    "deleteFailed": "Failed to delete network: {error}",
     "leave": {
       "title": "Leave Network",
       "message": "Are you sure you want to leave this network? This action cannot be undone.",
@@ -135,11 +167,37 @@
   "moons": {
     "title": "Moon Nodes",
     "noMoons": "No moons joined.",
+    "paused": "Disabled",
+    "pausedHint": "Disabled. Click the link icon to re-enable.",
+    "actions": {
+      "pause": "Disable",
+      "resume": "Enable",
+      "delete": "Delete"
+    },
+    "pause": {
+      "title": "Disable Moon",
+      "message": "Disable moon {id}? It will be saved locally so you can re-enable it anytime.",
+      "confirm": "Disable"
+    },
+    "delete": {
+      "title": "Delete Moon",
+      "message": "Are you sure you want to deorbit and permanently delete moon {id}? This action cannot be undone.",
+      "pausedMessage": "Are you sure you want to permanently delete disabled moon {id}? This action cannot be undone.",
+      "confirm": "Delete"
+    },
+    "pauseSuccess": "Disabled moon {id}",
+    "pauseFailed": "Failed to disable moon: {error}",
+    "resumeSuccess": "Enabled moon {id}",
+    "resumeFailed": "Failed to enable moon: {error}",
+    "deleteSuccess": "Deleted moon {id}",
+    "deleteFailed": "Failed to delete moon: {error}",
     "unorbit": {
       "title": "Unorbit Moon",
       "message": "Are you sure you want to unorbit moon {id}?",
       "confirm": "Unorbit"
     },
+    "orbitSuccess": "Orbited moon {id}",
+    "orbitFailed": "Failed to orbit moon: {error}",
     "unorbitSuccess": "Unorbited moon {id}",
     "unorbitFailed": "Failed to unorbit: {error}",
     "version": "Version",
@@ -165,6 +223,7 @@
   "localSettings": {
     "title": "Settings",
     "notFound": "Network not found locally.",
+    "updateFailed": "Failed to update network settings: {error}",
     "managed": {
       "title": "Allow Managed Addresses",
       "desc": "Allow ZeroTier to assign IP addresses to this device."
@@ -208,7 +267,9 @@
     "type": {
       "private": "PRIVATE",
       "public": "PUBLIC"
-    }
+    },
+    "createFailed": "Failed to create network: {error}",
+    "deleteFailed": "Failed to delete network: {error}"
   },
   "centralMembers": {
     "title": "Members",
@@ -231,10 +292,15 @@
       "title": "Delete Member",
       "message": "Are you sure you want to remove this member from the network?",
       "confirm": "Delete"
-    }
+    },
+    "loadFailed": "Failed to load members: {error}",
+    "saveFailed": "Failed to save changes: {error}",
+    "deleteFailed": "Failed to delete member: {error}"
   },
   "centralSettings": {
     "title": "Network Settings",
+    "loadFailed": "Failed to load network: {error}",
+    "saveFailed": "Failed to save settings: {error}",
     "general": {
       "title": "General",
       "name": "Name",
@@ -246,7 +312,8 @@
       "title": "IPv4 Assignment",
       "ztManaged": "ZeroTier Managed",
       "pools": "Assignment Pools",
-      "addCidr": "Add Pool via CIDR"
+      "addCidr": "Add Pool via CIDR",
+      "invalidCidr": "Invalid CIDR: {error}"
     },
     "ipv6": {
       "title": "IPv6 Assignment",
@@ -257,7 +324,8 @@
     "routes": {
       "title": "Managed Routes",
       "target": "Target (CIDR)",
-      "via": "Via (Optional)"
+      "via": "Via (Optional)",
+      "targetRequired": "Target is required"
     },
     "dns": {
       "title": "DNS Configuration",

@@ -8,13 +8,12 @@
     ExternalLink,
     Loader2,
     Key,
-    Lock,
-    Unlock,
     Users,
     Settings,
   } from "lucide-svelte";
   import Button from "@/lib/components/ui/button/Button.svelte";
   import Input from "@/lib/components/ui/input/Input.svelte";
+  import NetworkTypeBadge from "@/lib/components/custom/NetworkTypeBadge.svelte";
   import { zerotierStore } from "@/stores/zerotier";
   import { CentralApi } from "@/api/central";
   import { cn } from "@/lib/utils";
@@ -51,7 +50,9 @@
       toast.success($t("common.success"));
     } catch (e: any) {
       console.error(e);
-      toast.error("Failed to create network: " + e.message);
+      toast.error(
+        $t("centralList.createFailed", { values: { error: e.message || e } }),
+      );
     }
   }
 
@@ -68,7 +69,9 @@
           toast.success($t("common.success"));
         } catch (e: any) {
           console.error(e);
-          toast.error("Failed to delete network");
+          toast.error(
+            $t("centralList.deleteFailed", { values: { error: e.message || e } }),
+          );
         }
       },
     });
@@ -194,20 +197,9 @@
               </div>
             </div>
             <div class="flex items-center gap-1">
-              <div
-                class={cn(
-                  "px-2 py-0.5 rounded text-[10px] font-bold uppercase flex items-center gap-1",
-                  network.config.private
-                    ? "bg-primary/10 text-primary"
-                    : "bg-green-500/10 text-green-600",
-                )}
-              >
-                {#if network.config.private}
-                  <Lock class="h-3 w-3" /> {$t("centralList.type.private")}
-                {:else}
-                  <Unlock class="h-3 w-3" /> {$t("centralList.type.public")}
-                {/if}
-              </div>
+              <NetworkTypeBadge
+                type={network.config.private ? "PRIVATE" : "PUBLIC"}
+              />
             </div>
           </div>
 
@@ -259,7 +251,7 @@
                   push(`/central/${network.id}/settings`);
                 }}
               >
-                <span class="sr-only">Settings</span>
+                <span class="sr-only">{$t("settings.title")}</span>
                 <!-- Gear Icon -->
                 <Settings class="h-4 w-4" />
               </Button>

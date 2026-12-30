@@ -20,7 +20,7 @@
   import { toast } from "@/stores/toast";
   import { confirm as confirmStore } from "@/stores/confirm";
   import { memberCache } from "@/stores/memberCache";
-  import { cn } from "@/lib/utils";
+  import { cn, formatRelativeTime } from "@/lib/utils";
   import type { CentralMember } from "@/types/zerotier";
 
   export let params: { id: string } = { id: "" };
@@ -48,7 +48,9 @@
       dirtyMembers.clear();
       dirtyMembers = dirtyMembers; // Trigger reactivity
     } catch (e: any) {
-      toast.error("Failed to load members: " + e.message);
+      toast.error(
+        $t("centralMembers.loadFailed", { values: { error: e.message || e } }),
+      );
     } finally {
       loading = false;
     }
@@ -87,7 +89,9 @@
       toast.success($t("common.success"));
       await loadMembers();
     } catch (e: any) {
-      toast.error("Failed to save changes: " + e.message);
+      toast.error(
+        $t("centralMembers.saveFailed", { values: { error: e.message || e } }),
+      );
     } finally {
       saving = false;
     }
@@ -150,23 +154,14 @@
           dirtyMembers = dirtyMembers;
           toast.success($t("common.success"));
         } catch (e: any) {
-          toast.error("Failed to delete member: " + e.message);
+          toast.error(
+            $t("centralMembers.deleteFailed", {
+              values: { error: e.message || e },
+            }),
+          );
         }
       },
     });
-  }
-
-  function formatTime(msgs: number) {
-    if (!msgs) return "Never";
-    const diff = Date.now() - msgs;
-    if (diff < 1000) return $t("common.time.justNow");
-    if (diff < 60000)
-      return `${Math.floor(diff / 1000)}${$t("common.time.seconds")} ${$t("common.time.ago")}`;
-    if (diff < 3600000)
-      return `${Math.floor(diff / 60000)}${$t("common.time.minutes")} ${$t("common.time.ago")}`;
-    if (diff < 86400000)
-      return `${Math.floor(diff / 3600000)}${$t("common.time.hours")} ${$t("common.time.ago")}`;
-    return `${Math.floor(diff / 86400000)}${$t("common.time.days")} ${$t("common.time.ago")}`;
   }
 
   onMount(() => {
@@ -325,7 +320,9 @@
                 <span class="text-muted-foreground block"
                   >{$t("centralMembers.fields.lastSeen")}</span
                 >
-                <span class="font-mono">{formatTime(member.lastOnline)}</span>
+                <span class="font-mono"
+                  >{formatRelativeTime(member.lastOnline, $t)}</span
+                >
               </div>
               <div>
                 <span class="text-muted-foreground block"

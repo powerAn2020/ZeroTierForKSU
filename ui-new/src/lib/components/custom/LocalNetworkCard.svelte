@@ -1,13 +1,23 @@
 <script lang="ts">
-  import { Shield, Settings, Trash2, LogOut } from "lucide-svelte";
+  import { t } from "svelte-i18n";
+  import { Settings, Trash2, Link2, Unlink, Loader2 } from "lucide-svelte";
   import Button from "@/lib/components/ui/button/Button.svelte";
+  import NetworkTypeBadge from "@/lib/components/custom/NetworkTypeBadge.svelte";
   import { cn } from "@/lib/utils";
-  import type { LocalNetwork } from "@/types/zerotier";
+  import type { LocalNetwork, PausedNetwork } from "@/types/zerotier";
   import { createEventDispatcher } from "svelte";
 
-  export let network: LocalNetwork;
+  export let network: LocalNetwork | PausedNetwork;
+  export let paused = false;
+  export let busy = false;
 
-  const dispatch = createEventDispatcher();
+  const dispatch = createEventDispatcher<{
+    click: string;
+    settings: string;
+    pause: string;
+    resume: string;
+    delete: string;
+  }>();
 
   const statusColors: Record<string, string> = {
     OK: "bg-green-500",
@@ -18,40 +28,65 @@
     CLIENT_TOO_OLD: "bg-orange-500",
     AUTHENTICATION_REQUIRED: "bg-purple-500",
   };
+
+  $: networkStatus = "status" in network ? network.status : "";
+  $: indicatorClass = paused
+    ? "bg-muted-foreground/40"
+    : statusColors[networkStatus] || "bg-gray-400";
+  $: indicatorTitle = paused ? $t("local.paused") : networkStatus;
+
+  function handleCardClick() {
+    if (!paused) dispatch("click", network.id);
+  }
+
+  function handleCardKeydown(e: KeyboardEvent) {
+    if (!paused && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      dispatch("click", network.id);
+    }
+  }
 </script>
 
 <div
-  class="rounded-xl border bg-card text-card-foreground shadow-sm overflow-hidden cursor-pointer hover:border-primary/50 transition-colors"
-  on:click={() => dispatch("click", network.id)}
-  role="button"
-  tabindex="0"
-  on:keydown={(e) => {
-    if (e.key === "Enter" || e.key === " ") dispatch("click", network.id);
-  }}
+  class={cn(
+    "rounded-xl border bg-card text-card-foreground shadow-sm overflow-hidden transition-colors",
+    !paused && "cursor-pointer hover:border-primary/50",
+    paused && "opacity-70 bg-muted/30",
+  )}
+  on:click={handleCardClick}
+  role={!paused ? "button" : undefined}
+  tabindex={!paused ? 0 : undefined}
+  on:keydown={handleCardKeydown}
 >
   <div class="p-4 flex flex-row items-center gap-4">
     <!-- Status Indicator -->
     <div
-      class={cn(
-        "w-1.5 self-stretch rounded-full",
-        statusColors[network.status] || "bg-gray-400",
-      )}
-      title={network.status}
+      class={cn("w-1.5 self-stretch rounded-full shrink-0", indicatorClass)}
+      title={indicatorTitle}
     ></div>
 
     <div class="flex-1 min-w-0 grid gap-1">
-      <div class="flex items-center justify-between">
-        <h3 class="font-semibold truncate text-base">
-          {network.name || network.id}
-        </h3>
-        <span class="text-xs text-muted-foreground font-mono"
-          >{network.type}</span
-        >
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <h3 class="font-semibold truncate text-base">
+            {network.name || network.id}
+          </h3>
+          {#if paused}
+            <span
+              class="text-[10px] px-1.5 py-0.5 rounded font-medium bg-muted text-muted-foreground shrink-0"
+            >
+              {$t("local.paused")}
+            </span>
+          {/if}
+        </div>
+        <NetworkTypeBadge type={network.type} class="shrink-0" />
       </div>
       <div class="text-xs text-muted-foreground flex flex-col gap-0.5">
         <span class="font-mono">{network.id}</span>
-        <span>{network.assignedAddresses.join(", ") || "No IP"}</span>
-        <span>{network.status}</span>
+        <span>{network.assignedAddresses?.join(", ") || $t("local.noIp")}</span>
+        {#if !paused && networkStatus}
+          <span>{networkStatus}</span>
+        {/if}
       </div>
     </div>
   </div>
@@ -65,6 +100,9 @@
       variant="ghost"
       size="icon"
       class="h-8 w-8 text-muted-foreground hover:text-foreground"
+      disabled={paused || busy}
+      title={$t("localSettings.title")}
+      aria-label={$t("localSettings.title")}
       on:click={(e) => {
         e.stopPropagation();
         dispatch("settings", network.id);
@@ -72,16 +110,60 @@
     >
       <Settings class="h-4 w-4" />
     </Button>
+
+    {#if paused}
+      <Button
+        variant="ghost"
+        size="icon"
+        class="h-8 w-8 text-primary hover:bg-primary/10"
+        disabled={busy}
+        title={$t("local.actions.resume")}
+        aria-label={$t("local.actions.resume")}
+        on:click={(e) => {
+          e.stopPropagation();
+          dispatch("resume", network.id);
+        }}
+      >
+        {#if busy}
+          <Loader2 class="h-4 w-4 animate-spin" />
+        {:else}
+          <Link2 class="h-4 w-4" />
+        {/if}
+      </Button>
+    {:else}
+      <Button
+        variant="ghost"
+        size="icon"
+        class="h-8 w-8 text-muted-foreground hover:text-foreground"
+        disabled={busy}
+        title={$t("local.actions.pause")}
+        aria-label={$t("local.actions.pause")}
+        on:click={(e) => {
+          e.stopPropagation();
+          dispatch("pause", network.id);
+        }}
+      >
+        {#if busy}
+          <Loader2 class="h-4 w-4 animate-spin" />
+        {:else}
+          <Unlink class="h-4 w-4" />
+        {/if}
+      </Button>
+    {/if}
+
     <Button
       variant="ghost"
       size="icon"
       class="h-8 w-8 text-destructive hover:bg-destructive/10"
+      disabled={busy}
+      title={$t("local.actions.delete")}
+      aria-label={$t("local.actions.delete")}
       on:click={(e) => {
         e.stopPropagation();
-        dispatch("leave", network.id);
+        dispatch("delete", network.id);
       }}
     >
-      <LogOut class="h-4 w-4" />
+      <Trash2 class="h-4 w-4" />
     </Button>
   </div>
 </div>

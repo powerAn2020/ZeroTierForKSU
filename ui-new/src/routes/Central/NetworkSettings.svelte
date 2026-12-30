@@ -69,7 +69,9 @@
         initialConfig = JSON.stringify(config);
       }
     } catch (e: any) {
-      toast.error("Failed to load network: " + e.message);
+      toast.error(
+        $t("centralSettings.loadFailed", { values: { error: e.message || e } }),
+      );
     } finally {
       loading = false;
     }
@@ -101,7 +103,9 @@
       await loadNetwork(); // Reload to confirm
     } catch (e: any) {
       console.error(e);
-      toast.error("Failed to save settings: " + e.message);
+      toast.error(
+        $t("centralSettings.saveFailed", { values: { error: e.message || e } }),
+      );
     } finally {
       saving = false;
     }
@@ -109,7 +113,7 @@
 
   function addRoute() {
     if (!newRoute.target) {
-      toast.error("Target is required");
+      toast.error($t("centralSettings.routes.targetRequired"));
       return;
     }
     config.routes = [...config.routes, { ...newRoute }];
@@ -183,7 +187,11 @@
       config.ipAssignmentPools = [...config.ipAssignmentPools, range];
       newCidr = "";
     } catch (e: any) {
-      toast.error("Invalid CIDR: " + e.message);
+      toast.error(
+        $t("centralSettings.ipv4.invalidCidr", {
+          values: { error: e.message || e },
+        }),
+      );
     }
   }
 

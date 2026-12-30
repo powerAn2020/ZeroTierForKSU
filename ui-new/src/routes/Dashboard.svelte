@@ -60,7 +60,7 @@
         await navigator.clipboard.writeText($appStore.nodeId);
         toast.success($t("dashboard.copied"));
       } catch (e) {
-        toast.error("Failed to copy Node ID");
+        toast.error($t("dashboard.copyFailed"));
       }
     }
   }

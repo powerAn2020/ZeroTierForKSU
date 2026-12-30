@@ -1,5 +1,6 @@
 <script lang="ts">
   import { confirm } from "@/stores/confirm";
+  import { t } from "svelte-i18n";
   import Button from "@/lib/components/ui/button/Button.svelte";
   import { fade, scale } from "svelte/transition";
   import { cn } from "@/lib/utils";
@@ -50,13 +51,13 @@
         class="flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2 gap-2"
       >
         <Button variant="outline" on:click={handleCancel}>
-          {$confirm.options.cancelText || "Cancel"}
+          {$confirm.options.cancelText || $t("common.cancel")}
         </Button>
         <Button
           variant={$confirm.options.variant || "default"}
           on:click={handleConfirm}
         >
-          {$confirm.options.confirmText || "Confirm"}
+          {$confirm.options.confirmText || $t("common.confirm")}
         </Button>
       </div>
     </div>

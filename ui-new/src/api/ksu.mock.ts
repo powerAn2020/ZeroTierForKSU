@@ -1,6 +1,69 @@
+function fromBase64Utf8(b64: string): string {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 export class KsuApiMock {
   private static mockRunning = true;
   private static mockDns = "1.1.1.1,8.8.8.8";
+  private static mockPausedNetworks: any[] = [];
+  private static mockPausedMoons: any[] = [];
+  private static mockLocalNetworks: any[] = [
+    {
+      id: "8056c2e21c000001",
+      name: "Mock Network 1",
+      mac: "00:11:22:33:44:55",
+      status: "OK",
+      type: "PRIVATE",
+      allowManaged: true,
+      allowGlobal: false,
+      allowDefault: false,
+      allowDNS: false,
+      portDeviceName: "zt0",
+      assignedAddresses: ["10.147.17.1/24"]
+    },
+    {
+      id: "8056c2e21c000002",
+      name: "Mock Network 2",
+      mac: "00:11:22:33:44:66",
+      status: "ACCESS_DENIED",
+      type: "PUBLIC",
+      allowManaged: true,
+      allowGlobal: false,
+      allowDefault: false,
+      allowDNS: false,
+      portDeviceName: "zt1",
+      assignedAddresses: []
+    }
+  ];
+  private static mockMoons: Array<{
+    address: string;
+    version: string;
+    role: "MOON";
+    latency: number;
+    paths: Array<{
+      address: string;
+      lastSendOffset: number;
+      lastReceiveOffset: number;
+      active: boolean;
+      preferred: boolean;
+    }>;
+  }> = [
+    {
+      address: "moon000003",
+      version: "1.10.6",
+      role: "MOON",
+      latency: 10,
+      paths: [
+        { address: "9.9.9.9/9993", lastSendOffset: 15000, lastReceiveOffset: 12000, active: true, preferred: true },
+        { address: "2400:2400:2400:2400:2400:2400:2400:2400/9993", lastSendOffset: 200000, lastReceiveOffset: 180000, active: true, preferred: false }
+      ]
+    }
+  ];
 
   static async getModuleInfo(): Promise<any> {
     return {
@@ -58,9 +121,82 @@ export class KsuApiMock {
           resolve("Keep data updated");
         } else if (cmd.includes('touch ') && cmd.includes('/KEEP_ON_UNINSTALL')) {
           resolve("Keep data updated");
+        } else if (cmd.includes('api.sh paused network get')) {
+          resolve(JSON.stringify(KsuApiMock.mockPausedNetworks));
+        } else if (cmd.includes('api.sh paused network set')) {
+          const match = cmd.match(/api\.sh paused network set\s+"([^"]+)"/);
+          if (match) {
+            KsuApiMock.mockPausedNetworks = JSON.parse(fromBase64Utf8(match[1]));
+          }
+          resolve("done");
+        } else if (cmd.includes('api.sh paused moon get')) {
+          resolve(JSON.stringify(KsuApiMock.mockPausedMoons));
+        } else if (cmd.includes('api.sh paused moon set')) {
+          const match = cmd.match(/api\.sh paused moon set\s+"([^"]+)"/);
+          if (match) {
+            KsuApiMock.mockPausedMoons = JSON.parse(fromBase64Utf8(match[1]));
+          }
+          resolve("done");
+        } else if (cmd.includes('api.sh local network join')) {
+          const match = cmd.match(/api\.sh local network join\s+(\S+)\s+'([^']*)'/);
+          const netId = match ? match[1] : "";
+          const config = match && match[2] ? JSON.parse(match[2]) : {};
+          if (netId) {
+            const idx = KsuApiMock.mockLocalNetworks.findIndex((n) => n.id === netId);
+            if (idx >= 0) {
+              KsuApiMock.mockLocalNetworks[idx] = { ...KsuApiMock.mockLocalNetworks[idx], ...config };
+            } else {
+              const paused = KsuApiMock.mockPausedNetworks.find((n) => n.id === netId);
+              KsuApiMock.mockLocalNetworks = [
+                ...KsuApiMock.mockLocalNetworks,
+                {
+                  id: netId,
+                  name: paused?.name || `Network ${netId.slice(0, 6)}`,
+                  mac: "00:11:22:33:44:77",
+                  status: "OK",
+                  type: paused?.type || "PRIVATE",
+                  allowManaged: config.allowManaged ?? true,
+                  allowGlobal: config.allowGlobal ?? false,
+                  allowDefault: config.allowDefault ?? false,
+                  allowDNS: config.allowDNS ?? false,
+                  portDeviceName: "zt2",
+                  assignedAddresses: paused?.assignedAddresses || ["10.147.17.99/24"]
+                }
+              ];
+            }
+          }
+          resolve("{}");
+        } else if (cmd.includes('api.sh local network leave')) {
+          const match = cmd.match(/api\.sh local network leave\s+(\S+)/);
+          const netId = match ? match[1] : "";
+          if (netId) {
+            KsuApiMock.mockLocalNetworks = KsuApiMock.mockLocalNetworks.filter((n) => n.id !== netId);
+          }
+          resolve("{}");
         } else if (cmd.includes('api.sh local moon orbit')) {
+          const match = cmd.match(/api\.sh local moon orbit\s+(\S+)/);
+          const moonId = match ? match[1].toLowerCase() : "";
+          if (moonId && !KsuApiMock.mockMoons.some((m) => m.address === moonId)) {
+            KsuApiMock.mockMoons = [
+              ...KsuApiMock.mockMoons,
+              {
+                address: moonId,
+                version: "1.16.2",
+                role: "MOON",
+                latency: 18,
+                paths: [
+                  { address: "10.0.0.88/9993", lastSendOffset: 3000, lastReceiveOffset: 2000, active: true, preferred: true }
+                ]
+              }
+            ];
+          }
           resolve("Moon orbited");
         } else if (cmd.includes('api.sh local moon deorbit')) {
+          const match = cmd.match(/api\.sh local moon deorbit\s+(\S+)/);
+          const moonId = match ? match[1].toLowerCase() : "";
+          if (moonId) {
+            KsuApiMock.mockMoons = KsuApiMock.mockMoons.filter((m) => m.address !== moonId);
+          }
           resolve("Moon deorbited");
         } else if (cmd.includes('api.sh local service start') || cmd.includes('zerotier-one -d')) {
           // Start service
@@ -125,34 +261,7 @@ export class KsuApiMock {
             ]));
           } else {
             // local network list mock
-            resolve(JSON.stringify([
-              {
-                id: "8056c2e21c000001",
-                name: "Mock Network 1",
-                mac: "00:11:22:33:44:55",
-                status: "OK",
-                type: "PRIVATE",
-                allowManaged: true,
-                allowGlobal: false,
-                allowDefault: false,
-                allowDNS: false,
-                portDeviceName: "zt0",
-                assignedAddresses: ["10.147.17.1/24"]
-              },
-              {
-                id: "8056c2e21c000002",
-                name: "Mock Network 2",
-                mac: "00:11:22:33:44:66",
-                status: "ACCESS_DENIED",
-                type: "SCALABLE",
-                allowManaged: true,
-                allowGlobal: false,
-                allowDefault: false,
-                allowDNS: false,
-                portDeviceName: "zt1",
-                assignedAddresses: []
-              }
-            ]));
+            resolve(JSON.stringify(KsuApiMock.mockLocalNetworks));
           }
         } else if (cmd.includes('member list')) {
           resolve(JSON.stringify([
@@ -200,6 +309,7 @@ export class KsuApiMock {
             }
           ]));
         } else if (cmd.includes('peer list')) {
+          const now = Date.now();
           resolve(JSON.stringify([
             {
               "address": "cafe000001",
@@ -207,8 +317,8 @@ export class KsuApiMock {
               "role": "PLANET",
               "latency": 25,
               "paths": [
-                { "address": "1.2.3.4/9993", "lastSend": 1000, "lastReceive": Date.now() - 5000, "active": true, "preferred": true },
-                { "address": "1.2.3.4/9993", "lastSend": 1000, "lastReceive": Date.now() - 6000, "active": true, "preferred": true }
+                { "address": "1.2.3.4/9993", "lastSend": now - 6000, "lastReceive": now - 5000, "active": true, "preferred": true },
+                { "address": "1.2.3.4/9993", "lastSend": now - 7000, "lastReceive": now - 6000, "active": true, "preferred": true }
               ]
             },
             {
@@ -217,19 +327,22 @@ export class KsuApiMock {
               "role": "LEAF",
               "latency": 150,
               "paths": [
-                { "address": "5.6.7.8/9993", "lastSend": 5000, "lastReceive": 4500, "active": true, "preferred": false }
+                { "address": "5.6.7.8/9993", "lastSend": now - 45000, "lastReceive": now - 40000, "active": true, "preferred": false }
               ]
             },
-            {
-              "address": "moon000003",
-              "version": "1.10.6",
-              "role": "MOON",
-              "latency": 10,
-              "paths": [
-                { "address": "9.9.9.9/9993", "lastSend": 200, "lastReceive": 100, "active": true, "preferred": true },
-                { "address": "2400:2400:2400:2400:2400:2400:2400:2400/9993", "lastSend": 200, "lastReceive": 100, "active": true, "preferred": false }
-              ]
-            }
+            ...KsuApiMock.mockMoons.map((m) => ({
+              address: m.address,
+              version: m.version,
+              role: m.role,
+              latency: m.latency,
+              paths: m.paths.map((p) => ({
+                address: p.address,
+                lastSend: now - p.lastSendOffset,
+                lastReceive: now - p.lastReceiveOffset,
+                active: p.active,
+                preferred: p.preferred
+              }))
+            }))
           ]));
         } else if (cmd.includes('apiToken show')) {
           resolve('mock_api_token_12345');

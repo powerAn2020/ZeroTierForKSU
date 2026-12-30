@@ -43,6 +43,10 @@
 ###     dns                                         -- Manage the custom DNS servers for curl
 ###       action       value:[ show | update ]
 ###       servers      value:[ dns_servers ]
+###     paused                                      -- Manage temporarily paused networks/moons snapshots
+###       kind         value:[ network | moon ]
+###       action       value:[ get | set ]
+###       payload      value:[ base64 encoded JSON array ] (required for set)
 ###
 ### Example:
 ###   help
@@ -82,6 +86,12 @@
 ###   dns
 ###     sh api.sh dns show
 ###     sh api.sh dns update 1.1.1.1,8.8.8.8
+###
+###   paused
+###     sh api.sh paused network get
+###     sh api.sh paused network set W10=
+###     sh api.sh paused moon get
+###     sh api.sh paused moon set W10=
 ###
 
 MODDIR=${0%/*}
@@ -266,6 +276,46 @@ local_service() {
     rm ${ZTPATH}/state/disable
   else
     touch ${ZTPATH}/state/disable
+  fi
+}
+
+paused_data() {
+  kind=$1
+  action=$2
+  payload=$3
+  if [ "$kind" = "network" ]; then
+    target_file="${ZTPATH}/paused_networks.json"
+  elif [ "$kind" = "moon" ]; then
+    target_file="${ZTPATH}/paused_moons.json"
+  else
+    echo "Usage: api.sh paused [network|moon] [get|set] [base64]" 1>&2
+    exit 1
+  fi
+
+  if [ "$action" = "get" ]; then
+    if [ -f "$target_file" ] && [ -s "$target_file" ]; then
+      cat "$target_file"
+    else
+      echo "[]"
+    fi
+  elif [ "$action" = "set" ]; then
+    if [ -z "$payload" ]; then
+      echo "Missing base64 payload" 1>&2
+      exit 1
+    fi
+    mkdir -p "${ZTPATH}"
+    tmp_file="${target_file}.tmp"
+    printf '%s' "$payload" | $busybox base64 -d > "$tmp_file"
+    if [ $? -ne 0 ]; then
+      rm -f "$tmp_file"
+      echo "Failed to decode base64 payload" 1>&2
+      exit 1
+    fi
+    mv "$tmp_file" "$target_file"
+    echo "done"
+  else
+    echo "Usage: api.sh paused [network|moon] [get|set] [base64]" 1>&2
+    exit 1
   fi
 }
 # =========================== Central API ===========================
@@ -462,6 +512,10 @@ dns)
     echo "done"
     ;;
   esac
+  ;;
+paused)
+  shift
+  paused_data "$1" "$2" "$3"
   ;;
 *)
   help

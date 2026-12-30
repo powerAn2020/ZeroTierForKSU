@@ -6,19 +6,27 @@
   import Button from "@/lib/components/ui/button/Button.svelte";
   import Input from "@/lib/components/ui/input/Input.svelte";
   import LocalNetworkCard from "@/lib/components/custom/LocalNetworkCard.svelte";
+  import MoonJoinForm from "@/lib/components/custom/MoonJoinForm.svelte";
   import { zerotierStore } from "@/stores/zerotier";
   import { LocalApi } from "@/api/local";
   import { cn } from "@/lib/utils";
 
   import { toast } from "@/stores/toast";
   import { confirm as confirmStore } from "@/stores/confirm";
+  import type { LocalNetwork, PausedNetwork } from "@/types/zerotier";
 
   let joinNetworkId = "";
-  let joinMoonId = "";
   let isJoining = false;
   let showJoinInput = false;
   let showMoonInput = false;
   let showAddOptions = false;
+  let busyNetworkIds = new Set<string>();
+
+  function setNetworkBusy(id: string, busy: boolean) {
+    if (busy) busyNetworkIds.add(id);
+    else busyNetworkIds.delete(id);
+    busyNetworkIds = busyNetworkIds;
+  }
 
   async function refresh() {
     await zerotierStore.loadLocalNetworks();
@@ -32,45 +40,67 @@
       await refresh();
       joinNetworkId = "";
       showJoinInput = false;
-      toast.success("Network joined successfully");
+      toast.success($t("local.joinSuccess"));
     } catch (e: any) {
       console.error("Join failed", e);
-      toast.error("Failed to join network: " + (e.message || e));
+      toast.error(
+        $t("local.joinFailed", { values: { error: e.message || e } }),
+      );
     } finally {
       isJoining = false;
     }
   }
 
-  async function handleJoinMoon() {
-    if (!joinMoonId || joinMoonId.length !== 10) return;
-    isJoining = true;
-    try {
-      await LocalApi.joinMoon(joinMoonId);
-      toast.success("Moon joined successfully");
-      joinMoonId = "";
-      showMoonInput = false;
-    } catch (e: any) {
-      console.error("Moon join failed", e);
-      toast.error("Failed to join moon: " + (e.message || e));
-    } finally {
-      isJoining = false;
-    }
-  }
-
-  async function handleLeave(event: CustomEvent<string>) {
+  function handlePause(network: LocalNetwork) {
     confirmStore.open({
-      title: $t("local.leave.title"),
-      message: $t("local.leave.message"),
-      confirmText: $t("local.leave.confirm"),
+      title: $t("local.pause.title"),
+      message: $t("local.pause.message"),
+      confirmText: $t("local.pause.confirm"),
+      onConfirm: async () => {
+        setNetworkBusy(network.id, true);
+        try {
+          await zerotierStore.pauseNetwork(network);
+          toast.success($t("local.pauseSuccess"));
+        } catch (e: any) {
+          console.error("Pause failed", e);
+          toast.error($t("local.pauseFailed", { values: { error: e.message || e } }));
+        } finally {
+          setNetworkBusy(network.id, false);
+        }
+      },
+    });
+  }
+
+  async function handleResume(paused: PausedNetwork) {
+    if (busyNetworkIds.has(paused.id)) return;
+    setNetworkBusy(paused.id, true);
+    try {
+      await zerotierStore.resumeNetwork(paused);
+      toast.success($t("local.resumeSuccess"));
+    } catch (e: any) {
+      console.error("Resume failed", e);
+      toast.error($t("local.resumeFailed", { values: { error: e.message || e } }));
+    } finally {
+      setNetworkBusy(paused.id, false);
+    }
+  }
+
+  function handleDelete(networkId: string, isPaused: boolean) {
+    confirmStore.open({
+      title: $t("local.delete.title"),
+      message: isPaused ? $t("local.delete.pausedMessage") : $t("local.delete.message"),
+      confirmText: $t("local.delete.confirm"),
       variant: "destructive",
       onConfirm: async () => {
+        setNetworkBusy(networkId, true);
         try {
-          await LocalApi.leaveNetwork(event.detail);
-          await refresh();
-          toast.success("Left network successfully");
+          await zerotierStore.deleteNetwork(networkId, isPaused);
+          toast.success($t("local.deleteSuccess"));
         } catch (e: any) {
-          console.error("Leave failed", e);
-          toast.error("Failed to leave network: " + (e.message || e));
+          console.error("Delete failed", e);
+          toast.error($t("local.deleteFailed", { values: { error: e.message || e } }));
+        } finally {
+          setNetworkBusy(networkId, false);
         }
       },
     });
@@ -181,32 +211,15 @@
 
   <!-- Moon Input -->
   {#if showMoonInput}
-    <div class="flex gap-2 animate-in slide-in-from-top-2 fade-in">
-      <Input
-        placeholder={$t("local.moonId")}
-        maxlength={10}
-        bind:value={joinMoonId}
-        class="font-mono uppercase transition-all"
-      />
-      <Button
-        on:click={handleJoinMoon}
-        disabled={isJoining || joinMoonId.length !== 10}
-      >
-        {$t("local.orbit")}
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        on:click={() => (showMoonInput = false)}
-      >
-        <Plus class="h-4 w-4 rotate-45" />
-      </Button>
-    </div>
+    <MoonJoinForm
+      on:joined={() => (showMoonInput = false)}
+      on:close={() => (showMoonInput = false)}
+    />
   {/if}
 
   <!-- Network List -->
   <div class="grid gap-3 mb-24">
-    {#if $zerotierStore.localNetworks.length === 0 && !$zerotierStore.loading}
+    {#if $zerotierStore.localNetworks.length === 0 && $zerotierStore.pausedNetworks.length === 0 && !$zerotierStore.loading}
       <div
         class="text-center py-12 text-muted-foreground border-2 border-dashed rounded-xl"
       >
@@ -217,9 +230,21 @@
     {#each $zerotierStore.localNetworks as network (network.id)}
       <LocalNetworkCard
         {network}
-        on:leave={async (e) => await handleLeave(e)}
+        busy={busyNetworkIds.has(network.id)}
+        on:pause={() => handlePause(network)}
+        on:delete={() => handleDelete(network.id, false)}
         on:settings={async (e) => await handleSettings(e)}
         on:click={() => handleCardClick(network.id)}
+      />
+    {/each}
+
+    {#each $zerotierStore.pausedNetworks as pausedNetwork (pausedNetwork.id)}
+      <LocalNetworkCard
+        network={pausedNetwork}
+        paused={true}
+        busy={busyNetworkIds.has(pausedNetwork.id)}
+        on:resume={() => handleResume(pausedNetwork)}
+        on:delete={() => handleDelete(pausedNetwork.id, true)}
       />
     {/each}
   </div>

@@ -1,7 +1,16 @@
 import { KsuApi } from './ksu';
-import type { LocalNetwork, ZeroTierStatus } from '@/types/zerotier';
+import type { LocalNetwork, PausedMoon, PausedNetwork, ZeroTierStatus } from '@/types/zerotier';
 
 const MODDIR = '/data/adb/modules/ZeroTierForKSU';
+
+function toBase64Utf8(str: string): string {
+  const bytes = new TextEncoder().encode(str);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
 
 export class LocalApi {
 
@@ -104,5 +113,38 @@ export class LocalApi {
     return KsuApi.exec(`sh ${MODDIR}/api.sh local service stop`);
   }
 
+  static async getPausedNetworks(): Promise<PausedNetwork[]> {
+    try {
+      const res = await KsuApi.exec(`sh ${MODDIR}/api.sh paused network get`);
+      if (!res || !res.trim()) return [];
+      const parsed = JSON.parse(res);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      console.error("Failed to parse paused networks", e);
+      return [];
+    }
+  }
+
+  static async savePausedNetworks(networks: PausedNetwork[]): Promise<void> {
+    const payload = toBase64Utf8(JSON.stringify(networks));
+    await KsuApi.exec(`sh ${MODDIR}/api.sh paused network set "${payload}"`);
+  }
+
+  static async getPausedMoons(): Promise<PausedMoon[]> {
+    try {
+      const res = await KsuApi.exec(`sh ${MODDIR}/api.sh paused moon get`);
+      if (!res || !res.trim()) return [];
+      const parsed = JSON.parse(res);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      console.error("Failed to parse paused moons", e);
+      return [];
+    }
+  }
+
+  static async savePausedMoons(moons: PausedMoon[]): Promise<void> {
+    const payload = toBase64Utf8(JSON.stringify(moons));
+    await KsuApi.exec(`sh ${MODDIR}/api.sh paused moon set "${payload}"`);
+  }
 
 }
