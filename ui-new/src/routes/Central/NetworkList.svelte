@@ -91,6 +91,16 @@
     });
   }
 
+  async function refreshCentral() {
+    try {
+      await zerotierStore.loadCentralNetworks();
+    } catch (e: any) {
+      toast.error(
+        $t("centralList.loadFailed", { values: { error: e?.message || e } }),
+      );
+    }
+  }
+
   async function checkToken() {
     let token = $zerotierStore.apiToken;
 
@@ -109,7 +119,7 @@
     }
 
     if (token) {
-      await zerotierStore.loadCentralNetworks();
+      await refreshCentral();
     }
   }
 
@@ -130,7 +140,7 @@
       <Button
         variant="outline"
         size="icon"
-        on:click={() => zerotierStore.loadCentralNetworks()}
+        on:click={refreshCentral}
         disabled={$zerotierStore.centralLoading}
       >
         <svg
@@ -207,6 +217,26 @@
     {/if}
 
     <!-- Network List -->
+    {#if $zerotierStore.centralError && $zerotierStore.centralNetworks.length === 0}
+      <div
+        class="border border-destructive/30 bg-destructive/5 rounded-xl p-6 text-center space-y-3 mb-24"
+      >
+        <p class="text-sm text-destructive break-words">
+          {$t("centralList.loadFailed", {
+            values: { error: $zerotierStore.centralError },
+          })}
+        </p>
+        <Button variant="outline" size="sm" on:click={refreshCentral}>
+          {$t("common.retry")}
+        </Button>
+      </div>
+    {:else if $zerotierStore.centralNetworks.length === 0}
+      <div
+        class="border border-dashed rounded-xl p-8 text-center text-sm text-muted-foreground mb-24"
+      >
+        {$t("centralList.none")}
+      </div>
+    {:else}
     <div class="grid gap-3 mb-24">
       {#each $zerotierStore.centralNetworks as network (network.id)}
         {@const routes = network.config.routes || []}
@@ -324,6 +354,7 @@
         </div>
       {/each}
     </div>
+    {/if}
 
     <!-- FAB -->
     <Button

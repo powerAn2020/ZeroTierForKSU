@@ -121,13 +121,15 @@ if [ -f "$DNSFILE" ]; then
   DNS=$(grep -v '^[[:space:]]*$' "$DNSFILE" | tr -d '\r\n')
 fi
 if [ -n "$DNS" ]; then
-  CurlBIN="${MODDIR}/bin/curl -s -A 'ZerotierForKSU' --connect-timeout 5 --dns-servers ${DNS}"
+  CurlBIN="${MODDIR}/bin/curl -s -A 'ZerotierForKSU' --connect-timeout 10 --max-time 20 --dns-servers ${DNS}"
 else
-  CurlBIN="${MODDIR}/bin/curl -s -A 'ZerotierForKSU' --connect-timeout 5"
+  CurlBIN="${MODDIR}/bin/curl -s -A 'ZerotierForKSU' --connect-timeout 10 --max-time 20"
 fi
 localAPIBase='http://127.0.0.1:9993'
 remoteAPIBase='https://api.zerotier.com/api/v1'
-export CURL_CA_BUNDLE=${MODDIR}/bin/cacert.pem
+if [ -f "${MODDIR}/bin/cacert.pem" ]; then
+  export CURL_CA_BUNDLE="${MODDIR}/bin/cacert.pem"
+fi
 # =========================== local service ===========================
 local_status() {
   res=$($CurlBIN -H "X-ZT1-Auth: $TOKEN" ${localAPIBase}/status 2>/dev/null)

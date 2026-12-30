@@ -21,6 +21,8 @@ interface ZeroTierState {
   apiToken: string;
   loading: boolean;
   centralLoading: boolean;
+  centralLoaded: boolean;
+  centralError: string | null;
 }
 
 const initialState: ZeroTierState = {
@@ -33,11 +35,13 @@ const initialState: ZeroTierState = {
   apiToken: '',
   loading: false,
   centralLoading: false,
+  centralLoaded: false,
+  centralError: null,
 };
 
 function createZeroTierStore() {
   const { subscribe, set, update } = writable(initialState);
-  let centralNetworksPromise: Promise<CentralNetwork[]> | null = null;
+  let centralNetworksPromise: Promise<{ ok: boolean; networks: CentralNetwork[]; error: string | null }> | null = null;
 
   function markServiceStopped() {
     appStore.setServiceStatus(false);
@@ -266,12 +270,22 @@ function createZeroTierStore() {
     },
 
     loadCentralNetworks: async (options?: { silent?: boolean }) => {
+      const silent = options?.silent ?? false;
+
       if (centralNetworksPromise) {
-        return centralNetworksPromise;
+        if (!silent) appStore.setLoading(true);
+        try {
+          const res = await centralNetworksPromise;
+          if (!silent && !res.ok && res.error) {
+            throw new Error(res.error);
+          }
+          return res.networks;
+        } finally {
+          if (!silent) appStore.setLoading(false);
+        }
       }
 
-      const silent = options?.silent ?? false;
-      update(s => ({ ...s, centralLoading: true }));
+      update(s => ({ ...s, centralLoading: true, centralError: null }));
       if (!silent) appStore.setLoading(true);
 
       centralNetworksPromise = (async () => {
@@ -290,16 +304,18 @@ function createZeroTierStore() {
           }
 
           if (!currentToken) {
-            update(s => ({ ...s, centralNetworks: [] }));
-            return [];
+            update(s => ({ ...s, centralNetworks: [], centralLoaded: false, centralError: null }));
+            return { ok: true, networks: [], error: null };
           }
 
           const networks = await CentralApi.getNetworks();
-          update(s => ({ ...s, centralNetworks: networks }));
-          return networks;
+          update(s => ({ ...s, centralNetworks: networks, centralLoaded: true, centralError: null }));
+          return { ok: true, networks, error: null };
         } catch (e) {
           console.error("Failed to load central networks", e);
-          return [];
+          const msg = e instanceof Error ? e.message : String(e);
+          update(s => ({ ...s, centralError: msg }));
+          return { ok: false, networks: [], error: msg };
         } finally {
           update(s => ({ ...s, centralLoading: false }));
           if (!silent) appStore.setLoading(false);
@@ -307,7 +323,11 @@ function createZeroTierStore() {
         }
       })();
 
-      return centralNetworksPromise;
+      const res = await centralNetworksPromise;
+      if (!silent && !res.ok && res.error) {
+        throw new Error(res.error);
+      }
+      return res.networks;
     },
 
     setCentralMembers: (networkId: string, members: CentralMember[]) => {
@@ -344,7 +364,12 @@ function createZeroTierStore() {
       }));
     },
 
-    setApiToken: (token: string) => update(s => ({ ...s, apiToken: token })),
+    setApiToken: (token: string) =>
+      update(s =>
+        token
+          ? { ...s, apiToken: token }
+          : { ...s, apiToken: token, centralNetworks: [], centralLoaded: false, centralError: null },
+      ),
 
     // Optimistic updates could be added here
     reset: () => set(initialState)

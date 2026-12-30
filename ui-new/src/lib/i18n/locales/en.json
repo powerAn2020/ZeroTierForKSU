@@ -1,6 +1,7 @@
 {
   "common": {
     "loading": "Loading...",
+    "retry": "Retry",
     "save": "Save",
     "saving": "Saving...",
     "cancel": "Cancel",
@@ -274,7 +275,9 @@
       "public": "PUBLIC"
     },
     "createFailed": "Failed to create network: {error}",
-    "deleteFailed": "Failed to delete network: {error}"
+    "deleteFailed": "Failed to delete network: {error}",
+    "none": "No Central networks found.",
+    "loadFailed": "Failed to load Central networks: {error}"
   },
   "centralMembers": {
     "title": "Members",

@@ -244,7 +244,7 @@
     >
       <NetworkStatusCard
         title={$t("dashboard.cards.central")}
-        value={$zerotierStore.apiToken
+        value={$zerotierStore.apiToken && $zerotierStore.centralLoaded
           ? $zerotierStore.centralNetworks.length
           : "-"}
         icon={Globe}

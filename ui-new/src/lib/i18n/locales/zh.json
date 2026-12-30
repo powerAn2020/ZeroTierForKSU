@@ -1,6 +1,7 @@
 {
   "common": {
     "loading": "加载中...",
+    "retry": "重试",
     "save": "保存",
     "saving": "保存中...",
     "cancel": "取消",
@@ -274,7 +275,9 @@
       "public": "公开"
     },
     "createFailed": "创建网络失败: {error}",
-    "deleteFailed": "删除网络失败: {error}"
+    "deleteFailed": "删除网络失败: {error}",
+    "none": "暂无 Central 网络。",
+    "loadFailed": "加载 Central 网络失败: {error}"
   },
   "centralMembers": {
     "title": "成员",
