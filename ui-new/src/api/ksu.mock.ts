@@ -10,6 +10,7 @@ function fromBase64Utf8(b64: string): string {
 export class KsuApiMock {
   private static mockRunning = true;
   private static mockDns = "1.1.1.1,8.8.8.8";
+  private static mockBranch: "main" | "dev" = "main";
   private static mockPausedNetworks: any[] = [];
   private static mockPausedMoons: any[] = [];
   private static mockLocalNetworks: any[] = [
@@ -94,7 +95,7 @@ export class KsuApiMock {
         if (cmd.includes('zerotier.sh status')) {
           resolve(JSON.stringify({
             enable: KsuApiMock.mockRunning ? "1234" : "",
-            branch: "main",
+            branch: KsuApiMock.mockBranch,
             firewall: true,
             autoStart: true,
             apiToken: "mock_api_token_12345",
@@ -104,6 +105,10 @@ export class KsuApiMock {
             cliStatus: KsuApiMock.mockRunning ? "200 info a1b2c3d4e5 1.10.6 ONLINE" : ""
           }));
         } else if (cmd.includes('zerotier.sh switch')) {
+          const match = cmd.match(/zerotier\.sh switch\s+(main|dev)/);
+          if (match) {
+            KsuApiMock.mockBranch = match[1] as "main" | "dev";
+          }
           resolve("Switched channel");
         } else if (cmd.includes('api.sh local firewall')) {
           resolve("Firewall updated");
@@ -138,6 +143,10 @@ export class KsuApiMock {
           }
           resolve("done");
         } else if (cmd.includes('api.sh local network join')) {
+          if (!KsuApiMock.mockRunning) {
+            reject(new Error("SERVICE_NOT_RUNNING"));
+            return;
+          }
           const match = cmd.match(/api\.sh local network join\s+(\S+)\s+'([^']*)'/);
           const netId = match ? match[1] : "";
           const config = match && match[2] ? JSON.parse(match[2]) : {};
@@ -167,6 +176,10 @@ export class KsuApiMock {
           }
           resolve("{}");
         } else if (cmd.includes('api.sh local network leave')) {
+          if (!KsuApiMock.mockRunning) {
+            reject(new Error("SERVICE_NOT_RUNNING"));
+            return;
+          }
           const match = cmd.match(/api\.sh local network leave\s+(\S+)/);
           const netId = match ? match[1] : "";
           if (netId) {
@@ -174,6 +187,10 @@ export class KsuApiMock {
           }
           resolve("{}");
         } else if (cmd.includes('api.sh local moon orbit')) {
+          if (!KsuApiMock.mockRunning) {
+            reject(new Error("SERVICE_NOT_RUNNING"));
+            return;
+          }
           const match = cmd.match(/api\.sh local moon orbit\s+(\S+)/);
           const moonId = match ? match[1].toLowerCase() : "";
           if (moonId && !KsuApiMock.mockMoons.some((m) => m.address === moonId)) {
@@ -192,6 +209,10 @@ export class KsuApiMock {
           }
           resolve("Moon orbited");
         } else if (cmd.includes('api.sh local moon deorbit')) {
+          if (!KsuApiMock.mockRunning) {
+            reject(new Error("SERVICE_NOT_RUNNING"));
+            return;
+          }
           const match = cmd.match(/api\.sh local moon deorbit\s+(\S+)/);
           const moonId = match ? match[1].toLowerCase() : "";
           if (moonId) {
@@ -237,8 +258,8 @@ export class KsuApiMock {
             }));
           }
         } else if (cmd.includes('network list')) {
-          if (!KsuApiMock.mockRunning) {
-            resolve("[]");
+          if (!cmd.includes('central') && !KsuApiMock.mockRunning) {
+            resolve("{}");
             return;
           }
           if (cmd.includes('central')) {
@@ -309,6 +330,10 @@ export class KsuApiMock {
             }
           ]));
         } else if (cmd.includes('peer list')) {
+          if (!KsuApiMock.mockRunning) {
+            resolve("{}");
+            return;
+          }
           const now = Date.now();
           resolve(JSON.stringify([
             {

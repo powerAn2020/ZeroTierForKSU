@@ -18,7 +18,7 @@
   import { zerotierStore } from "@/stores/zerotier";
   import { toast } from "@/stores/toast";
   import { confirm as confirmStore } from "@/stores/confirm";
-  import { cn } from "@/lib/utils";
+  import { cn, afterNextPaint, formatApiError } from "@/lib/utils";
   import type { LocalPeer, PausedMoon } from "@/types/zerotier";
 
   let showMoonInput = false;
@@ -33,7 +33,9 @@
   }
 
   onMount(() => {
-    zerotierStore.loadPeers();
+    return afterNextPaint(() => {
+      zerotierStore.loadPeers();
+    });
   });
 
   function handlePause(moon: LocalPeer) {
@@ -48,7 +50,7 @@
           toast.success($t("moons.pauseSuccess", { values: { id: moon.id } }));
         } catch (e: any) {
           toast.error(
-            $t("moons.pauseFailed", { values: { error: e.message || e } }),
+            $t("moons.pauseFailed", { values: { error: formatApiError(e, $t) } }),
           );
         } finally {
           setMoonBusy(moon.id, false);
@@ -65,7 +67,7 @@
       toast.success($t("moons.resumeSuccess", { values: { id: paused.id } }));
     } catch (e: any) {
       toast.error(
-        $t("moons.resumeFailed", { values: { error: e.message || e } }),
+        $t("moons.resumeFailed", { values: { error: formatApiError(e, $t) } }),
       );
     } finally {
       setMoonBusy(paused.id, false);
@@ -87,7 +89,7 @@
           toast.success($t("moons.deleteSuccess", { values: { id: moonId } }));
         } catch (e: any) {
           toast.error(
-            $t("moons.deleteFailed", { values: { error: e.message || e } }),
+            $t("moons.deleteFailed", { values: { error: formatApiError(e, $t) } }),
           );
         } finally {
           setMoonBusy(moonId, false);
@@ -99,7 +101,7 @@
 
 <div class="p-4 space-y-4 pb-24">
   <div
-    class="sticky top-0 z-50 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 py-4 -mt-4 -mx-4 px-4 border-b mb-6 flex items-center justify-between gap-2"
+    class="sticky top-0 z-50 bg-background/95 py-4 -mt-4 -mx-4 px-4 border-b mb-6 flex items-center justify-between gap-2"
   >
     <div class="flex items-center gap-2">
       <Button variant="ghost" size="icon" on:click={() => pop()}>

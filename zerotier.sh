@@ -44,6 +44,7 @@ else
 fi
 
 ZTPATH=/data/adb/zerotier
+CHANNEL_FILE=${ZTPATH}/CHANNEL
 MANUAL=${ZTPATH}/MANUAL
 ALLOW_9993=${ZTPATH}/ALLOW_9993
 KEEP_ON_UNINSTALL=${ZTPATH}/KEEP_ON_UNINSTALL
@@ -170,15 +171,57 @@ get_apiToken() {
 }
 switch_brach(){
   version=$1
-  arch=$(sed -n '/arch=/s/arch=\(.*\)/\1/p' ${MODDIR}/module.prop)
-  if [ "$version" = "main" ];then
-    sed -i -E "s/dev\/update_${arch}_dev/main\/update_${arch}/g" ${MODDIR}/module.prop
+  if [ "$version" != "main" ] && [ "$version" != "dev" ]; then
+    echo "Usage: zerotier.sh switch [main|dev]" 1>&2
+    exit 1
+  fi
+
+  mkdir -p "${ZTPATH}"
+  printf '%s\n' "$version" > "${CHANNEL_FILE}"
+
+  arch=""
+  if [ -f "${MODDIR}/module.prop" ]; then
+    arch=$(sed -n 's/^arch=//p' "${MODDIR}/module.prop" | tr -d '\r\n')
+  fi
+  if [ -z "$arch" ]; then
+    case "$(uname -m)" in
+      aarch64*|arm64*) arch="arm64" ;;
+      *) arch="arm" ;;
+    esac
+  fi
+
+  if [ "$version" = "main" ]; then
+    target_url="https://raw.githubusercontent.com/powerAn2020/ZeroTierOneForKSU/main/update_${arch}.json"
   else
-    sed -i -E "s/main\/update_${arch}/dev\/update_${arch}_dev/g" ${MODDIR}/module.prop
+    target_url="https://raw.githubusercontent.com/powerAn2020/ZeroTierOneForKSU/dev/update_${arch}_dev.json"
+  fi
+
+  if [ -f "${MODDIR}/module.prop" ]; then
+    if grep -q '^updateJson=' "${MODDIR}/module.prop"; then
+      sed -i "s|^updateJson=.*|updateJson=${target_url}|" "${MODDIR}/module.prop"
+    else
+      printf '\nupdateJson=%s\n' "${target_url}" >> "${MODDIR}/module.prop"
+    fi
+    if ! grep -q '^arch=' "${MODDIR}/module.prop"; then
+      printf 'arch=%s\n' "${arch}" >> "${MODDIR}/module.prop"
+    fi
   fi
 }
 get_branch(){
-  sed -n '/updateJson/{s/.*ZeroTierOneForKSU\/\([^/]*\).*/\1/p}' $MODDIR/module.prop
+  if [ -f "${CHANNEL_FILE}" ]; then
+    saved=$(tr -d ' \t\r\n' < "${CHANNEL_FILE}")
+    if [ "$saved" = "main" ] || [ "$saved" = "dev" ]; then
+      echo "$saved"
+      return 0
+    fi
+  fi
+  if [ -f "${MODDIR}/module.prop" ]; then
+    update_url=$(sed -n 's/^updateJson=//p' "${MODDIR}/module.prop" | tr -d '\r\n')
+    case "$update_url" in
+      *_dev.json*|*/dev/*) echo "dev"; return 0 ;;
+    esac
+  fi
+  echo "main"
 }
 
 help() {

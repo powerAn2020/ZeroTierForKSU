@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, onDestroy } from "svelte";
   import { push } from "@/lib/router";
   import { t } from "svelte-i18n";
   import {
@@ -18,11 +18,16 @@
   import { zerotierStore } from "@/stores/zerotier";
   import { LocalApi } from "@/api/local";
   import { KsuApi } from "@/api/ksu";
-  import { cn } from "@/lib/utils";
+  import { cn, afterNextPaint } from "@/lib/utils";
   import { toast } from "@/stores/toast";
 
   let loadingService = false;
   let serviceAction: "starting" | "stopping" | null = null;
+  let destroyed = false;
+
+  onDestroy(() => {
+    destroyed = true;
+  });
 
   async function toggleService() {
     const targetRunning = !$appStore.serviceRunning;
@@ -40,7 +45,7 @@
       const maxRetries = 10;
       for (let i = 0; i < maxRetries; i++) {
         await new Promise((resolve) => setTimeout(resolve, 500));
-        await refreshStatus();
+        await refreshStatus(false);
         if ($appStore.serviceRunning === targetRunning) {
           break;
         }
@@ -65,31 +70,38 @@
     }
   }
 
-  async function refreshStatus() {
+  async function refreshStatus(showProgress = true) {
     try {
-      // Parallelize module info and service status
-      const [moduleInfoResult] = await Promise.all([
-        KsuApi.getModuleInfo(),
-        zerotierStore.loadStatus(),
-      ]);
+      await zerotierStore.loadStatus({ silent: !showProgress });
+      if (destroyed) return;
 
-      if (moduleInfoResult) {
-        appStore.setModuleInfo(
-          moduleInfoResult.version ||
-            moduleInfoResult.versionOfModule ||
-            "",
-          moduleInfoResult.versionCode || 0,
-        );
+      if (showProgress) {
+        await new Promise((resolve) => setTimeout(resolve, 180));
+        if (destroyed) return;
+      }
+
+      if (!$appStore.moduleVersion) {
+        const moduleInfoResult = await KsuApi.getModuleInfo();
+        if (destroyed) return;
+        if (moduleInfoResult) {
+          appStore.setModuleInfo(
+            moduleInfoResult.version ||
+              moduleInfoResult.versionOfModule ||
+              "",
+            moduleInfoResult.versionCode || 0,
+          );
+        }
       }
 
       // Only load networks if service is running to avoid errors
       if ($appStore.serviceRunning) {
-        // Parallelize remaining data fetches
+        // Load fast local data first, then refresh remote Central API silently without blocking UI
         await Promise.all([
           zerotierStore.loadLocalNetworks(),
-          zerotierStore.loadCentralNetworks(),
           zerotierStore.loadPeers(),
         ]);
+        if (destroyed) return;
+        zerotierStore.loadCentralNetworks({ silent: true });
       }
     } catch (e) {
       console.error("Failed to refresh status", e);
@@ -97,7 +109,9 @@
   }
 
   onMount(() => {
-    refreshStatus();
+    return afterNextPaint(() => {
+      refreshStatus(true);
+    });
   });
 </script>
 
@@ -105,7 +119,7 @@
   <!-- Header -->
   <!-- Header -->
   <div
-    class="sticky top-0 z-50 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 py-4 -mt-4 -mx-4 px-4 border-b mb-6 flex items-center justify-between"
+    class="sticky top-0 z-50 bg-background/95 py-4 -mt-4 -mx-4 px-4 border-b mb-6 flex items-center justify-between"
   >
     <h1 class="text-2xl font-bold tracking-tight">{$t("dashboard.title")}</h1>
     <!-- <div class="text-sm text-muted-foreground">
@@ -119,7 +133,7 @@
       variant="outline"
       size="lg"
       class={cn(
-        "h-32 w-32 rounded-full flex flex-col items-center justify-center gap-2 shadow-lg transition-all active:scale-95 border-2",
+        "h-32 w-32 rounded-full flex flex-col items-center justify-center gap-2 shadow-lg transition-[background-color,border-color,color,transform] duration-150 active:scale-95 border-2",
         $appStore.serviceRunning
           ? "bg-green-500 hover:bg-green-600 text-white border-green-500 hover:border-green-600"
           : "hover:bg-muted",

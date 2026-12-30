@@ -66,8 +66,11 @@
     class="min-h-screen bg-background text-foreground font-sans antialiased pb-16"
   >
     {#if $appStore.loading}
-      <div class="fixed top-0 left-0 right-0 h-1 bg-primary/20 z-[100]">
-        <div class="h-full bg-primary animate-progress origin-left"></div>
+      <div
+        class="fixed top-0 left-0 w-full h-1 bg-primary/20 z-[100] pointer-events-none overflow-hidden"
+        style="contain: layout paint;"
+      >
+        <div class="h-full w-1/2 bg-primary animate-progress"></div>
       </div>
     {/if}
     <Router {routes} />
@@ -80,16 +83,17 @@
 <style>
   @keyframes progress {
     0% {
-      transform: scaleX(0);
+      transform: translate3d(-100%, 0, 0) scaleX(0.4);
     }
     50% {
-      transform: scaleX(0.5);
+      transform: translate3d(50%, 0, 0) scaleX(1);
     }
     100% {
-      transform: scaleX(1);
+      transform: translate3d(200%, 0, 0) scaleX(0.4);
     }
   }
   .animate-progress {
-    animation: progress 2s infinite ease-in-out;
+    will-change: transform;
+    animation: progress 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   }
 </style>

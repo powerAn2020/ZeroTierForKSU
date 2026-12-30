@@ -8,21 +8,25 @@
   import { LocalApi } from "@/api/local";
   import { memberCache } from "@/stores/memberCache";
   import type { LocalPeer } from "@/types/zerotier";
-  import { cn } from "@/lib/utils";
+  import { cn, afterNextPaint } from "@/lib/utils";
 
   export let params: { id: string } = { id: "" };
 
   let peers: LocalPeer[] = [];
   let loading = true;
 
-  onMount(async () => {
-    try {
-      peers = await LocalApi.getPeers();
-    } catch (e) {
-      console.error("Failed to load peers", e);
-    } finally {
-      loading = false;
-    }
+  onMount(() => {
+    return afterNextPaint(() => {
+      void (async () => {
+        try {
+          peers = await LocalApi.getPeers();
+        } catch (e) {
+          console.error("Failed to load peers", e);
+        } finally {
+          loading = false;
+        }
+      })();
+    });
   });
 
   $: groupedPeers = {
@@ -56,7 +60,7 @@
 <div class="space-y-6 pb-20">
   <!-- Header -->
   <div
-    class="sticky top-0 z-50 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 flex items-center gap-4 p-4 border-b"
+    class="sticky top-0 z-50 bg-background/95 flex items-center gap-4 p-4 border-b"
   >
     <Button variant="ghost" size="icon" on:click={() => pop()}>
       <ArrowLeft class="h-6 w-6" />

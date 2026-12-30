@@ -16,15 +16,29 @@
   import NetworkTypeBadge from "@/lib/components/custom/NetworkTypeBadge.svelte";
   import { zerotierStore } from "@/stores/zerotier";
   import { CentralApi } from "@/api/central";
-  import { cn } from "@/lib/utils";
+  import { cn, afterNextPaint, copyToClipboard } from "@/lib/utils";
   import { toast } from "@/stores/toast";
   import { confirm as confirmStore } from "@/stores/confirm";
 
   let apiTokenInput = "";
   let isSavingToken = false;
-  let checkingToken = true;
+  let checkingToken = !$zerotierStore.apiToken;
   let showAddInput = false;
   let newNetworkName = "";
+  let readyForList = $zerotierStore.centralNetworks.length > 0;
+  let expandedRouteIds = new Set<string>();
+
+  function toggleRoutes(networkId: string) {
+    if (expandedRouteIds.has(networkId)) expandedRouteIds.delete(networkId);
+    else expandedRouteIds.add(networkId);
+    expandedRouteIds = expandedRouteIds;
+  }
+
+  async function handleCopy(text: string) {
+    const ok = await copyToClipboard(text);
+    if (ok) toast.success($t("common.copied"));
+    else toast.error($t("common.copyFailed"));
+  }
 
   async function saveToken() {
     if (!apiTokenInput) return;
@@ -78,26 +92,38 @@
   }
 
   async function checkToken() {
-    checkingToken = true;
-    try {
-      const token = await CentralApi.getApiToken();
-      if (token) {
-        zerotierStore.setApiToken(token);
-        await zerotierStore.loadCentralNetworks();
+    let token = $zerotierStore.apiToken;
+
+    if (!token) {
+      checkingToken = true;
+      try {
+        token = await CentralApi.getApiToken();
+        if (token) {
+          zerotierStore.setApiToken(token);
+        }
+      } finally {
+        checkingToken = false;
       }
-    } finally {
+    } else {
       checkingToken = false;
+    }
+
+    if (token) {
+      await zerotierStore.loadCentralNetworks();
     }
   }
 
   onMount(() => {
-    checkToken();
+    return afterNextPaint(() => {
+      readyForList = true;
+      checkToken();
+    });
   });
 </script>
 
 <div class="p-4 space-y-4 pb-24">
   <div
-    class="sticky top-0 z-50 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 py-4 -mt-4 -mx-4 px-4 border-b mb-4 flex items-center justify-between"
+    class="sticky top-0 z-50 bg-background/95 py-4 -mt-4 -mx-4 px-4 border-b mb-4 flex items-center justify-between"
   >
     <h1 class="text-2xl font-bold tracking-tight">{$t("centralList.title")}</h1>
     {#if $zerotierStore.apiToken}
@@ -105,7 +131,7 @@
         variant="outline"
         size="icon"
         on:click={() => zerotierStore.loadCentralNetworks()}
-        disabled={$zerotierStore.loading}
+        disabled={$zerotierStore.centralLoading}
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"
@@ -119,7 +145,7 @@
           stroke-linejoin="round"
           class={cn(
             "lucide lucide-refresh-cw",
-            $zerotierStore.loading && "animate-spin",
+            $zerotierStore.centralLoading && "animate-spin",
           )}
           ><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path
             d="M21 3v5h-5"
@@ -132,7 +158,7 @@
   </div>
 
   <!-- Token Input -->
-  {#if checkingToken}
+  {#if checkingToken || (!readyForList && $zerotierStore.centralNetworks.length === 0) || ($zerotierStore.apiToken && $zerotierStore.centralLoading && $zerotierStore.centralNetworks.length === 0)}
     <div
       class="flex flex-col items-center justify-center p-12 text-muted-foreground"
     >
@@ -183,9 +209,21 @@
     <!-- Network List -->
     <div class="grid gap-3 mb-24">
       {#each $zerotierStore.centralNetworks as network (network.id)}
-        <button
-          class="group w-full text-left rounded-xl border bg-card text-card-foreground shadow-sm p-4 flex flex-col gap-2 relative transition-all hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        {@const routes = network.config.routes || []}
+        {@const isRoutesExpanded = expandedRouteIds.has(network.id)}
+        {@const hiddenRouteCount = Math.max(0, routes.length - 2)}
+        {@const visibleRoutes = isRoutesExpanded ? routes : routes.slice(0, 2)}
+        <div
+          role="button"
+          tabindex="0"
+          class="group w-full text-left rounded-xl border bg-card text-card-foreground shadow-sm p-4 flex flex-col gap-2 relative transition-colors cursor-pointer hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           on:click={() => push(`/central/${network.id}`)}
+          on:keydown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              push(`/central/${network.id}`);
+            }
+          }}
         >
           <div class="flex justify-between items-start w-full">
             <div>
@@ -204,18 +242,33 @@
           </div>
 
           <!-- Routes Display -->
-          {#if network.config.routes && network.config.routes.length > 0}
+          {#if routes.length > 0}
             <div class="flex flex-wrap gap-1 mt-2 w-full">
-              {#each network.config.routes as route}
-                <div
-                  class="text-[10px] bg-secondary/50 px-1.5 py-0.5 rounded-md text-secondary-foreground font-mono truncate max-w-full"
+              {#each visibleRoutes as route}
+                <button
+                  type="button"
+                  class="text-[10px] bg-secondary/50 px-1.5 py-0.5 rounded-md text-secondary-foreground font-mono max-w-full overflow-x-auto no-scrollbar whitespace-nowrap text-left active:opacity-70"
                   title={route.via
                     ? `${route.target} via ${route.via}`
                     : route.target}
+                  on:click|stopPropagation={() => handleCopy(route.target)}
                 >
                   {route.target}
-                </div>
+                </button>
               {/each}
+              {#if hiddenRouteCount > 0}
+                <button
+                  type="button"
+                  class="text-[10px] bg-primary/10 px-1.5 py-0.5 rounded-md text-primary font-medium whitespace-nowrap active:opacity-70"
+                  on:click|stopPropagation={() => toggleRoutes(network.id)}
+                >
+                  {isRoutesExpanded
+                    ? $t("common.collapse")
+                    : $t("common.expandMore", {
+                        values: { count: hiddenRouteCount },
+                      })}
+                </button>
+              {/if}
             </div>
           {/if}
 
@@ -268,7 +321,7 @@
               </Button>
             </div>
           </div>
-        </button>
+        </div>
       {/each}
     </div>
 

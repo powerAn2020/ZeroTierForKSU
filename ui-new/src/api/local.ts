@@ -12,6 +12,13 @@ function toBase64Utf8(str: string): string {
   return btoa(binary);
 }
 
+export const SERVICE_NOT_RUNNING = 'SERVICE_NOT_RUNNING';
+
+export function isServiceNotRunningError(e: unknown): boolean {
+  const msg = e instanceof Error ? e.message : String(e ?? '');
+  return msg.includes(SERVICE_NOT_RUNNING);
+}
+
 export class LocalApi {
 
   static async getStatus(): Promise<ZeroTierStatus> {
@@ -23,12 +30,12 @@ export class LocalApi {
     }
   }
 
-  static async getPeers(): Promise<any[]> {
+  static async getPeersResult(): Promise<{ running: boolean; peers: any[] }> {
     const res = await KsuApi.exec(`sh ${MODDIR}/api.sh local peer list`);
-    if (!res) return [];
+    if (!res || !res.trim()) return { running: false, peers: [] };
     try {
       const peers = JSON.parse(res);
-      if (!Array.isArray(peers)) return [];
+      if (!Array.isArray(peers)) return { running: false, peers: [] };
 
       // Map address to id and dedup
       const seen = new Set();
@@ -59,24 +66,34 @@ export class LocalApi {
           });
         }
       }
-      return mappedPeers;
+      return { running: true, peers: mappedPeers };
     } catch (e) {
       console.error("Failed to parse local peers", e);
-      return [];
+      return { running: false, peers: [] };
+    }
+  }
+
+  static async getPeers(): Promise<any[]> {
+    const result = await this.getPeersResult();
+    return result.peers;
+  }
+
+  static async getNetworksResult(): Promise<{ running: boolean; networks: LocalNetwork[] }> {
+    const res = await KsuApi.exec(`sh ${MODDIR}/api.sh local network list`);
+    if (!res || !res.trim()) return { running: false, networks: [] };
+    try {
+      const networks = JSON.parse(res);
+      if (!Array.isArray(networks)) return { running: false, networks: [] };
+      return { running: true, networks };
+    } catch (e) {
+      console.error("Failed to parse local networks", e);
+      return { running: false, networks: [] };
     }
   }
 
   static async getNetworks(): Promise<LocalNetwork[]> {
-    const res = await KsuApi.exec(`sh ${MODDIR}/api.sh local network list`);
-    if (!res) return [];
-    try {
-      const networks = JSON.parse(res);
-      // Ensure array
-      return Array.isArray(networks) ? networks : [];
-    } catch (e) {
-      console.error("Failed to parse local networks", e);
-      return [];
-    }
+    const result = await this.getNetworksResult();
+    return result.networks;
   }
 
   static async joinNetwork(networkId: string, config?: Partial<LocalNetwork>): Promise<any> {

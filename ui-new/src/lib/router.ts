@@ -51,8 +51,7 @@ function parseRoute(path: string, routePattern: string): RouteParams | null {
 }
 
 export function push(url: string) {
-  // Handle relative paths or simple navigation
-  const [path, search] = url.split('?');
+  if (historyStack[currentIndex] === url) return;
 
   historyStack.splice(currentIndex + 1);
   historyStack.push(url);

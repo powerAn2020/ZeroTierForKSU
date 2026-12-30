@@ -4,10 +4,12 @@
   import { t } from "svelte-i18n";
   import { ArrowLeft, Save } from "lucide-svelte";
   import Button from "@/lib/components/ui/button/Button.svelte";
-  import { LocalApi } from "@/api/local";
+  import { LocalApi, isServiceNotRunningError } from "@/api/local";
+  import { appStore } from "@/stores/app";
   import { zerotierStore } from "@/stores/zerotier";
   import type { LocalNetwork } from "@/types/zerotier";
   import { toast } from "@/stores/toast";
+  import { afterNextPaint, formatApiError } from "@/lib/utils";
 
   export let params: { id: string } = { id: "" };
 
@@ -21,16 +23,20 @@
   let allowDefault = false;
   let allowDNS = false;
 
-  onMount(async () => {
-    await zerotierStore.loadLocalNetworks();
-    network = $zerotierStore.localNetworks.find((n) => n.id === params.id);
-    if (network) {
-      allowManaged = network.allowManaged;
-      allowGlobal = network.allowGlobal;
-      allowDefault = network.allowDefault;
-      allowDNS = network.allowDNS;
-    }
-    loading = false;
+  onMount(() => {
+    return afterNextPaint(() => {
+      void (async () => {
+        await zerotierStore.loadLocalNetworks();
+        network = $zerotierStore.localNetworks.find((n) => n.id === params.id);
+        if (network) {
+          allowManaged = network.allowManaged;
+          allowGlobal = network.allowGlobal;
+          allowDefault = network.allowDefault;
+          allowDNS = network.allowDNS;
+        }
+        loading = false;
+      })();
+    });
   });
 
   async function saveSettings() {
@@ -47,9 +53,12 @@
       toast.success($t("common.success"));
       pop(); // Go back
     } catch (e: any) {
+      if (isServiceNotRunningError(e)) appStore.setServiceStatus(false);
       console.error("Failed to update settings", e);
       toast.error(
-        $t("localSettings.updateFailed", { values: { error: e.message || e } }),
+        $t("localSettings.updateFailed", {
+          values: { error: formatApiError(e, $t) },
+        }),
       );
     } finally {
       saving = false;
@@ -60,7 +69,7 @@
 <div class="space-y-6 pb-20">
   <!-- Header -->
   <div
-    class="sticky top-0 z-50 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 flex items-center justify-between p-4 border-b"
+    class="sticky top-0 z-50 bg-background/95 flex items-center justify-between p-4 border-b"
   >
     <div class="flex items-center gap-4">
       <Button variant="ghost" size="icon" on:click={() => pop()}>

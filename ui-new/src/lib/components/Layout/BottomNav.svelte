@@ -18,16 +18,18 @@
 </script>
 
 <nav
-  class="fixed bottom-0 left-0 right-0 z-50 border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60"
+  class="fixed bottom-0 left-0 right-0 z-50 border-t bg-background/95"
 >
   <div class="grid grid-cols-4 h-16">
     {#each navItems as item}
       <button
         class={cn(
-          "inline-flex flex-col items-center justify-center gap-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+          "inline-flex flex-col items-center justify-center gap-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 touch-manipulation select-none active:scale-95",
           isActive(item.href, $location.path) && "text-primary font-medium",
         )}
-        on:click={() => push(item.href)}
+        on:click={() => {
+          if ($location.path !== item.href) push(item.href);
+        }}
       >
         <svelte:component this={item.icon} class="h-5 w-5" />
         <span class="text-xs">{$t(item.labelKey)}</span>

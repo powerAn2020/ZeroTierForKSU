@@ -17,10 +17,17 @@
   import Label from "@/lib/components/ui/label/Label.svelte";
   import Switch from "@/lib/components/ui/switch/Switch.svelte";
   import { CentralApi } from "@/api/central";
+  import { appStore } from "@/stores/app";
+  import { zerotierStore } from "@/stores/zerotier";
   import { toast } from "@/stores/toast";
   import { confirm as confirmStore } from "@/stores/confirm";
   import { memberCache } from "@/stores/memberCache";
-  import { cn, formatRelativeTime } from "@/lib/utils";
+  import {
+    cn,
+    copyToClipboard,
+    formatRelativeTime,
+    afterNextPaint,
+  } from "@/lib/utils";
   import type { CentralMember } from "@/types/zerotier";
 
   export let params: { id: string } = { id: "" };
@@ -28,19 +35,23 @@
   let members: CentralMember[] = [];
   let loading = true;
   let saving = false;
-  let networkName = "";
 
   // Track modified members by ID
   let dirtyMembers = new Set<string>();
 
   async function loadMembers() {
+    const cached = $zerotierStore.centralMembers[params.id];
+    if (members.length === 0 && cached && cached.length > 0) {
+      members = cached.map((m) => ({
+        ...m,
+        config: { ...m.config, ipAssignments: [...m.config.ipAssignments] },
+      }));
+    }
     loading = true;
+    appStore.setLoading(true);
     try {
       members = await CentralApi.getMembers(params.id);
-      // Fetch network details for name
-      const networks = await CentralApi.getNetworks();
-      const network = networks.find((n: any) => n.id === params.id);
-      if (network) networkName = network.config.name;
+      zerotierStore.setCentralMembers(params.id, members);
 
       // Update cache
       memberCache.setNames(members);
@@ -53,6 +64,7 @@
       );
     } finally {
       loading = false;
+      appStore.setLoading(false);
     }
   }
 
@@ -164,14 +176,22 @@
     });
   }
 
+  async function handleCopy(text: string) {
+    const ok = await copyToClipboard(text);
+    if (ok) toast.success($t("common.copied"));
+    else toast.error($t("common.copyFailed"));
+  }
+
   onMount(() => {
-    loadMembers();
+    return afterNextPaint(() => {
+      loadMembers();
+    });
   });
 </script>
 
 <div class="p-4 space-y-4 pb-24">
   <div
-    class="sticky top-0 z-50 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 py-4 -mt-4 -mx-4 px-4 border-b mb-4 flex items-center gap-4"
+    class="sticky top-0 z-50 bg-background/95 py-4 -mt-4 -mx-4 px-4 border-b mb-4 flex items-center gap-4"
   >
     <Button variant="ghost" size="icon" on:click={() => pop()}>
       <ArrowLeft class="h-5 w-5" />
@@ -330,13 +350,22 @@
                 >
                 <span>{member.clientVersion || $t("common.unknown")}</span>
               </div>
-              <div class="col-span-2">
+              <div class="col-span-2 min-w-0">
                 <span class="text-muted-foreground block"
                   >{$t("centralMembers.fields.physAddr")}</span
                 >
-                <span class="font-mono"
-                  >{member.physicalAddress || $t("common.unknown")}</span
-                >
+                {#if member.physicalAddress}
+                  <button
+                    type="button"
+                    class="block w-full overflow-x-auto no-scrollbar whitespace-nowrap text-left font-mono active:opacity-70"
+                    title={member.physicalAddress}
+                    on:click={() => handleCopy(member.physicalAddress)}
+                  >
+                    {member.physicalAddress}
+                  </button>
+                {:else}
+                  <span class="font-mono">{$t("common.unknown")}</span>
+                {/if}
               </div>
             </div>
           </div>

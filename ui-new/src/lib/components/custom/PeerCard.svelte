@@ -2,10 +2,11 @@
   import { t } from "svelte-i18n";
   import {
     cn,
-    formatAddress,
+    copyToClipboard,
     formatLatency,
     formatRelativeTime,
   } from "@/lib/utils";
+  import { toast } from "@/stores/toast";
   import type { LocalPeer } from "@/types/zerotier";
 
   export let id: string;
@@ -17,6 +18,22 @@
   export let paused = false;
   export let pausedHint = "";
   export let showPreferred = false;
+
+  let expandedPaths = false;
+
+  $: sortedPaths = [...paths].sort((a, b) => {
+    const score = (p: LocalPeer["paths"][number]) =>
+      (p.preferred ? 2 : 0) + (p.active ? 1 : 0);
+    return score(b) - score(a);
+  });
+  $: hiddenPathCount = Math.max(0, sortedPaths.length - 2);
+  $: visiblePaths = expandedPaths ? sortedPaths : sortedPaths.slice(0, 2);
+
+  async function handleCopy(text: string) {
+    const ok = await copyToClipboard(text);
+    if (ok) toast.success($t("common.copied"));
+    else toast.error($t("common.copyFailed"));
+  }
 </script>
 
 <div
@@ -68,16 +85,18 @@
           {pausedHint}
         </div>
       {/if}
-    {:else if paths.length > 0}
-      {#each paths as path}
-        <div class="flex justify-between items-center text-xs">
-          <span
-            class="font-mono text-muted-foreground truncate"
+    {:else if sortedPaths.length > 0}
+      {#each visiblePaths as path (path.address)}
+        <div class="flex justify-between items-center text-xs gap-2">
+          <button
+            type="button"
+            class="flex-1 min-w-0 overflow-x-auto no-scrollbar whitespace-nowrap text-left font-mono text-muted-foreground active:opacity-70"
             title={path.address}
+            on:click|stopPropagation={() => handleCopy(path.address)}
           >
-            {formatAddress(path.address)}
-          </span>
-          <div class="flex items-center gap-2 shrink-0 ml-2">
+            {path.address}
+          </button>
+          <div class="flex items-center gap-2 shrink-0">
             {#if path.active}
               <span class="text-green-500 font-bold">{$t("peers.active")}</span>
             {/if}
@@ -90,6 +109,17 @@
           </div>
         </div>
       {/each}
+      {#if hiddenPathCount > 0}
+        <button
+          type="button"
+          class="text-[11px] text-primary hover:underline mt-0.5"
+          on:click|stopPropagation={() => (expandedPaths = !expandedPaths)}
+        >
+          {expandedPaths
+            ? $t("common.collapse")
+            : $t("common.expandMore", { values: { count: hiddenPathCount } })}
+        </button>
+      {/if}
     {:else}
       <div class="text-xs text-muted-foreground italic">
         {$t("peers.noPaths")}

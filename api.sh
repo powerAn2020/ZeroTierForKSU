@@ -363,6 +363,13 @@ check_local_pid() {
     exit 0
   fi
 }
+require_local_pid() {
+  zpid=$(pgrep -f "${MODDIR}/zerotier-one")
+  if [ -z "$zpid" ]; then
+    echo "SERVICE_NOT_RUNNING" 1>&2
+    exit 1
+  fi
+}
 # =========================== main ===========================
 case $1 in
 local)
@@ -377,7 +384,6 @@ local)
     local_service $1
     ;;
   network)
-    check_local_pid
     shift
     action=$1
     networkid=$2
@@ -390,12 +396,15 @@ local)
     fi
     case $action in
     list)
+      check_local_pid
       local_networks "GET" "${bodydata}" ${networkid}
       ;;
     leave)
+      require_local_pid
       local_networks "DELETE" "${bodydata}" ${networkid}
       ;;
     join)
+      require_local_pid
       local_networks "POST" "${bodydata}" ${networkid}
       ;;
     esac
@@ -413,7 +422,7 @@ local)
     local_router $@
     ;;
   moon)
-    check_local_pid
+    require_local_pid
     shift
     local_moon $@
     ;;

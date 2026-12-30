@@ -10,7 +10,7 @@
   import { CentralApi } from "@/api/central";
   import { toast } from "@/stores/toast";
   import type { CentralNetwork } from "@/types/zerotier";
-  import { cn } from "@/lib/utils";
+  import { cn, afterNextPaint } from "@/lib/utils";
 
   export let params: { id: string };
 
@@ -40,8 +40,10 @@
   let newRoute = { target: "", via: "" };
   let newCidr = "";
 
-  onMount(async () => {
-    await loadNetwork();
+  onMount(() => {
+    return afterNextPaint(() => {
+      loadNetwork();
+    });
   });
 
   async function loadNetwork() {
@@ -53,18 +55,27 @@
           name: network.config.name || "",
           private: network.config.private,
           description: network.description || "",
-          v4AssignMode: network.config.v4AssignMode || { zt: false },
-          v6AssignMode: network.config.v6AssignMode || {
-            zt: false,
-            "6plane": false,
-            rfc4193: false,
+          v4AssignMode: { zt: Boolean(network.config.v4AssignMode?.zt) },
+          v6AssignMode: {
+            zt: Boolean(network.config.v6AssignMode?.zt),
+            "6plane": Boolean(network.config.v6AssignMode?.["6plane"]),
+            rfc4193: Boolean(network.config.v6AssignMode?.rfc4193),
           },
           mtu: network.config.mtu || 2800,
           multicastLimit: network.config.multicastLimit || 32,
-          dns: network.config.dns || { domain: "", servers: [] },
-          routes: network.config.routes || [],
-          enableBroadcast: network.config.enableBroadcast || false,
-          ipAssignmentPools: network.config.ipAssignmentPools || [],
+          dns: {
+            domain: network.config.dns?.domain || "",
+            servers: Array.isArray(network.config.dns?.servers)
+              ? [...network.config.dns.servers]
+              : [],
+          },
+          routes: Array.isArray(network.config.routes)
+            ? network.config.routes
+            : [],
+          enableBroadcast: Boolean(network.config.enableBroadcast),
+          ipAssignmentPools: Array.isArray(network.config.ipAssignmentPools)
+            ? network.config.ipAssignmentPools
+            : [],
         };
         initialConfig = JSON.stringify(config);
       }
@@ -90,7 +101,12 @@
           v6AssignMode: config.v6AssignMode,
           mtu: parseInt(config.mtu as any),
           multicastLimit: parseInt(config.multicastLimit as any),
-          dns: config.dns,
+          dns: {
+            domain: (config.dns.domain || "").trim(),
+            servers: (config.dns.servers || [])
+              .map((s) => s.trim())
+              .filter(Boolean),
+          },
           routes: config.routes,
           enableBroadcast: config.enableBroadcast,
           ipAssignmentPools: config.ipAssignmentPools,
@@ -125,17 +141,34 @@
   }
 
   function addDnsServer() {
-    config.dns.servers = [...config.dns.servers, ""];
+    const currentServers = Array.isArray(config.dns?.servers)
+      ? config.dns.servers
+      : [];
+    config.dns = {
+      domain: config.dns?.domain || "",
+      servers: [...currentServers, ""],
+    };
   }
 
   function updateDnsServer(index: number, value: string) {
-    const servers = [...config.dns.servers];
+    const servers = Array.isArray(config.dns?.servers)
+      ? [...config.dns.servers]
+      : [];
     servers[index] = value;
-    config.dns.servers = servers;
+    config.dns = {
+      domain: config.dns?.domain || "",
+      servers,
+    };
   }
 
   function removeDnsServer(index: number) {
-    config.dns.servers = config.dns.servers.filter((_, i) => i !== index);
+    const currentServers = Array.isArray(config.dns?.servers)
+      ? config.dns.servers
+      : [];
+    config.dns = {
+      domain: config.dns?.domain || "",
+      servers: currentServers.filter((_, i) => i !== index),
+    };
   }
 
   function ipToLong(ip: string) {
@@ -204,7 +237,7 @@
 
 <div class="p-4 space-y-6 pb-24">
   <div
-    class="sticky top-0 z-50 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 py-4 -mt-4 -mx-4 px-4 border-b mb-6 flex items-center gap-4"
+    class="sticky top-0 z-50 bg-background/95 py-4 -mt-4 -mx-4 px-4 border-b mb-6 flex items-center gap-4"
   >
     <Button variant="ghost" size="icon" on:click={() => pop()}>
       <ArrowLeft class="h-5 w-5" />

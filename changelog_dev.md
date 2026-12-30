@@ -1,15 +1,33 @@
-### 注意⚠️：本次调整了 UI 缓存 key，升级后会导致配置丢失，需要重新设置
-**Notice ⚠️:** UI cache keys have been updated in this release. Upgrading will reset your current configurations and require re-configuration.
+### ⚠️ 安全提醒：ZeroTier 数据泄露事件（2026 年 12 月）
+**⚠️ Security Notice: ZeroTier Data Security Incident (December 2026)**
 
-涉及：主题色、国际化、开发者设置
-Affected areas: Theme color, Language (i18n), and Developer options
+ZeroTier 官方发布安全公告，披露其旧版 Central 系统于 2026 年 12 月 18 日至 22 日期间发生未授权访问，托管 Controller 密钥存在潜在暴露风险（端到端加密网络流量、自建 Controller 与 ZeroTier One 客户端程序未受影响）。详情请查阅官方公告：https://status.zerotier.com/posts/details/PEAUZTB
 
-1. 添加自定义 DNS 功能，用于解决 central 网络污染导致 IP 解析失败的问题 (#71)    
-Add custom DNS support to fix IP resolution failures caused by central network pollution (#71)  
-2. 优化流水线，修复 arm 编译错误的问题 (#72)    
-Optimize CI/CD pipeline and fix ARM compilation errors (#72)  
-3. 首页加载流程优化，当未配置 API Token 时跳过网络请求    
-Optimize home page loading flow: skip network requests when API Token is not configured  
-4. 更新 API Token 指引链接    
-Update documentation link for API Token guide  
-5. 其他 BUG 修复    Other bug fixes and improvements
+建议所有使用 ZeroTier Central 托管网络的用户尽快采取以下措施：
+- 新建 ZeroTier 网络并将设备迁移至新网络，停用旧网络
+- 重置账户多因素认证（MFA）并妥善保存新的恢复码
+- 核查账户内是否存在异常设备、管理员或网络配置改动
+
+ZeroTier disclosed unauthorized access to its legacy Central systems between December 18 and 22, 2026, with potential exposure of hosted controller keys (end-to-end encrypted traffic, self-hosted controllers, and ZeroTier One binaries were unaffected). Full official notice: https://status.zerotier.com/posts/details/PEAUZTB
+
+Recommended actions for ZeroTier Central users:
+- Create new ZeroTier networks, migrate your devices, and retire old networks
+- Reset account MFA and securely store new recovery codes
+- Audit your account for unrecognized devices, administrators, or configuration changes
+
+---
+
+### 更新内容 / What's Changed
+
+1. 修复 Moon 节点路径显示原始毫秒时间戳的问题，统一相对时间与延迟格式化，Moon 卡片复用网络节点（Peer）卡片样式  
+   Fix raw millisecond timestamps on Moon node paths, unify relative time and latency formatting, and reuse the Peer card style for Moon nodes
+2. Moon 页面支持右下角快捷加入（FAB）与手动刷新，抽离共享 `MoonJoinForm` 组件供本地网络与 Moon 页面复用  
+   Add quick Moon join (FAB) and manual refresh on the Moons page via a shared `MoonJoinForm` component reused with Local Networks
+3. 本地网络与 Moon 节点新增「禁用 / 重新启用」与「彻底删除」分离功能，禁用快照持久化至设备 `/data/adb/zerotier/`，重新启用网络时自动恢复原有配置  
+   Separate Disable/Enable and Delete for Local Networks and Moons with device-side persistence under `/data/adb/zerotier/`, automatically restoring saved network settings on re-enable
+4. 统一本地网络卡片与 Central 卡片风格及私有/公开徽章；优化长 IPv6 地址与路由展示为单行横向滑动、点击原样复制，超过 2 条默认折叠  
+   Align Local Network cards and Private/Public badges with Central; render long IPv6 addresses and routes in single-line horizontally scrollable pills with tap-to-copy and collapse items beyond 2
+5. 移动端性能优化：底栏 4 个主页面启用懒挂载与 Keep-Alive 切换，页面请求延后至首帧绘制后触发，移除常驻顶/底栏 `backdrop-blur` 并优化进度条与启动按钮过渡流畅度  
+   Mobile performance improvements: lazy-mounted Keep-Alive for the 4 bottom tabs, deferred KSU calls after first paint, removed heavy `backdrop-blur` on persistent bars, and smoothed progress bar / start button transitions
+6. 稳定性与缺陷修复：分离 `api.sh` 读写进程检查防止后台 `zerotier-one` 被杀后写操作假成功丢暂存；修复 Central DNS「添加服务器」无反应；修复设置中更新通道无法记忆；补全全站国际化词条  
+   Stability & bug fixes: separate read/write PID checks in `api.sh` to prevent silent failures and lost snapshots when `zerotier-one` is killed; fix Central DNS "Add Server" button; persist update channel selection in `zerotier.sh`; complete missing i18n strings across UI

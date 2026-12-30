@@ -29,6 +29,7 @@ const initialState: AppState = {
 
 function createAppStore() {
   const { subscribe, set, update } = writable(initialState);
+  let loadingCount = 0;
 
   return {
     subscribe,
@@ -50,9 +51,15 @@ function createAppStore() {
       return { ...s, version, nodeId: finalNodeId };
     }),
     setModuleInfo: (version: string, code: number) => update(s => ({ ...s, moduleVersion: version, moduleVersionCode: code })),
-    setLoading: (loading: boolean) => update(s => ({ ...s, loading })),
+    setLoading: (loading: boolean) => {
+      loadingCount = loading ? loadingCount + 1 : Math.max(0, loadingCount - 1);
+      update(s => ({ ...s, loading: loadingCount > 0 }));
+    },
     setError: (error: string | null) => update(s => ({ ...s, error })),
-    reset: () => set(initialState)
+    reset: () => {
+      loadingCount = 0;
+      set(initialState);
+    }
   };
 }
 

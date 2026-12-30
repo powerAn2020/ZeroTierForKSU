@@ -4,9 +4,11 @@
   import { Plus, Loader2 } from "lucide-svelte";
   import Button from "@/lib/components/ui/button/Button.svelte";
   import Input from "@/lib/components/ui/input/Input.svelte";
-  import { LocalApi } from "@/api/local";
+  import { LocalApi, isServiceNotRunningError } from "@/api/local";
+  import { appStore } from "@/stores/app";
   import { zerotierStore } from "@/stores/zerotier";
   import { toast } from "@/stores/toast";
+  import { formatApiError } from "@/lib/utils";
 
   const MOON_ID_REGEX = /^[0-9a-fA-F]{10}$/;
 
@@ -34,9 +36,10 @@
       await zerotierStore.loadPeers();
       dispatch("joined", targetId);
     } catch (e: any) {
+      if (isServiceNotRunningError(e)) appStore.setServiceStatus(false);
       console.error("Moon join failed", e);
       toast.error(
-        $t("moons.orbitFailed", { values: { error: e.message || e } }),
+        $t("moons.orbitFailed", { values: { error: formatApiError(e, $t) } }),
       );
     } finally {
       isJoining = false;

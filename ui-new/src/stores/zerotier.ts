@@ -7,7 +7,7 @@ import type {
   PausedNetwork,
   PausedMoon,
 } from '@/types/zerotier';
-import { LocalApi } from '@/api/local';
+import { LocalApi, isServiceNotRunningError } from '@/api/local';
 import { CentralApi } from '@/api/central';
 import { appStore } from './app';
 
@@ -20,6 +20,7 @@ interface ZeroTierState {
   centralMembers: Record<string, CentralMember[]>; // networkId -> members
   apiToken: string;
   loading: boolean;
+  centralLoading: boolean;
 }
 
 const initialState: ZeroTierState = {
@@ -31,16 +32,24 @@ const initialState: ZeroTierState = {
   centralMembers: {},
   apiToken: '',
   loading: false,
+  centralLoading: false,
 };
 
 function createZeroTierStore() {
   const { subscribe, set, update } = writable(initialState);
+  let centralNetworksPromise: Promise<CentralNetwork[]> | null = null;
+
+  function markServiceStopped() {
+    appStore.setServiceStatus(false);
+    update(s => ({ ...s, localNetworks: [], peers: [] }));
+  }
 
   return {
     subscribe,
     // Actions
-    loadStatus: async () => {
-      appStore.setLoading(true);
+    loadStatus: async (options?: { silent?: boolean }) => {
+      const silent = options?.silent ?? false;
+      if (!silent) appStore.setLoading(true);
       try {
         const status = await LocalApi.getStatus();
         // Check if status is empty or missing essential fields (indicating service stopped)
@@ -58,17 +67,24 @@ function createZeroTierStore() {
         appStore.setServiceStatus(false);
         throw e;
       } finally {
-        appStore.setLoading(false);
+        if (!silent) appStore.setLoading(false);
       }
     },
 
     loadLocalNetworks: async () => {
       update(s => ({ ...s, loading: true }));
       try {
-        const [networks, rawPaused] = await Promise.all([
-          LocalApi.getNetworks(),
+        const [result, rawPaused] = await Promise.all([
+          LocalApi.getNetworksResult(),
           LocalApi.getPausedNetworks(),
         ]);
+        if (!result.running) {
+          appStore.setServiceStatus(false);
+          update(s => ({ ...s, localNetworks: [], pausedNetworks: rawPaused.filter((p) => p && p.id) }));
+          return [];
+        }
+        appStore.setServiceStatus(true);
+        const networks = result.networks;
         const activeIds = new Set(networks.map((n) => n.id));
         const pausedNetworks = rawPaused.filter((p) => p && p.id && !activeIds.has(p.id));
         if (pausedNetworks.length !== rawPaused.length) {
@@ -87,7 +103,12 @@ function createZeroTierStore() {
     },
 
     pauseNetwork: async (network: LocalNetwork) => {
-      await LocalApi.leaveNetwork(network.id);
+      try {
+        await LocalApi.leaveNetwork(network.id);
+      } catch (e) {
+        if (isServiceNotRunningError(e)) markServiceStopped();
+        throw e;
+      }
       const currentPaused = await LocalApi.getPausedNetworks();
       const snapshot: PausedNetwork = {
         id: network.id,
@@ -111,12 +132,17 @@ function createZeroTierStore() {
     },
 
     resumeNetwork: async (paused: PausedNetwork) => {
-      await LocalApi.joinNetwork(paused.id, {
-        allowManaged: paused.allowManaged,
-        allowGlobal: paused.allowGlobal,
-        allowDefault: paused.allowDefault,
-        allowDNS: paused.allowDNS,
-      });
+      try {
+        await LocalApi.joinNetwork(paused.id, {
+          allowManaged: paused.allowManaged,
+          allowGlobal: paused.allowGlobal,
+          allowDefault: paused.allowDefault,
+          allowDNS: paused.allowDNS,
+        });
+      } catch (e) {
+        if (isServiceNotRunningError(e)) markServiceStopped();
+        throw e;
+      }
       const currentPaused = await LocalApi.getPausedNetworks();
       const nextPaused = currentPaused.filter((p) => p.id !== paused.id);
       if (nextPaused.length !== currentPaused.length) {
@@ -127,7 +153,12 @@ function createZeroTierStore() {
 
     deleteNetwork: async (networkId: string, isPaused: boolean) => {
       if (!isPaused) {
-        await LocalApi.leaveNetwork(networkId);
+        try {
+          await LocalApi.leaveNetwork(networkId);
+        } catch (e) {
+          if (isServiceNotRunningError(e)) markServiceStopped();
+          throw e;
+        }
       }
       const currentPaused = await LocalApi.getPausedNetworks();
       const nextPaused = currentPaused.filter((p) => p.id !== networkId);
@@ -140,10 +171,17 @@ function createZeroTierStore() {
     loadPeers: async () => {
       update(s => ({ ...s, loading: true }));
       try {
-        const [peers, rawPausedMoons] = await Promise.all([
-          LocalApi.getPeers(),
+        const [result, rawPausedMoons] = await Promise.all([
+          LocalApi.getPeersResult(),
           LocalApi.getPausedMoons(),
         ]);
+        if (!result.running) {
+          appStore.setServiceStatus(false);
+          update(s => ({ ...s, peers: [], pausedMoons: rawPausedMoons.filter((m) => m && m.id) }));
+          return [];
+        }
+        appStore.setServiceStatus(true);
+        const peers = result.peers;
         const activeMoonIds = new Set(
           peers
             .filter((p) => p.role === 'MOON')
@@ -169,7 +207,12 @@ function createZeroTierStore() {
 
     pauseMoon: async (moon: LocalPeer) => {
       const normalizedId = moon.id.toLowerCase();
-      await LocalApi.leaveMoon(normalizedId);
+      try {
+        await LocalApi.leaveMoon(normalizedId);
+      } catch (e) {
+        if (isServiceNotRunningError(e)) markServiceStopped();
+        throw e;
+      }
       const currentPaused = await LocalApi.getPausedMoons();
       const snapshot: PausedMoon = {
         id: normalizedId,
@@ -186,7 +229,12 @@ function createZeroTierStore() {
 
     resumeMoon: async (paused: PausedMoon) => {
       const normalizedId = paused.id.toLowerCase();
-      await LocalApi.joinMoon(normalizedId);
+      try {
+        await LocalApi.joinMoon(normalizedId);
+      } catch (e) {
+        if (isServiceNotRunningError(e)) markServiceStopped();
+        throw e;
+      }
       const currentPaused = await LocalApi.getPausedMoons();
       const nextPaused = currentPaused.filter(
         (m) => m.id.toLowerCase() !== normalizedId,
@@ -200,7 +248,12 @@ function createZeroTierStore() {
     deleteMoon: async (moonId: string, isPaused: boolean) => {
       const normalizedId = moonId.toLowerCase();
       if (!isPaused) {
-        await LocalApi.leaveMoon(normalizedId);
+        try {
+          await LocalApi.leaveMoon(normalizedId);
+        } catch (e) {
+          if (isServiceNotRunningError(e)) markServiceStopped();
+          throw e;
+        }
       }
       const currentPaused = await LocalApi.getPausedMoons();
       const nextPaused = currentPaused.filter(
@@ -212,36 +265,56 @@ function createZeroTierStore() {
       await zerotierStore.loadPeers();
     },
 
-    loadCentralNetworks: async () => {
-      appStore.setLoading(true);
-      try {
-        let currentToken = '';
-        update(s => {
-          currentToken = s.apiToken;
-          return s;
-        });
-
-        if (!currentToken) {
-          currentToken = await CentralApi.getApiToken();
-          if (currentToken) {
-            update(s => ({ ...s, apiToken: currentToken }));
-          }
-        }
-
-        if (!currentToken) {
-          update(s => ({ ...s, centralNetworks: [] }));
-          return [];
-        }
-
-        const networks = await CentralApi.getNetworks();
-        update(s => ({ ...s, centralNetworks: networks }));
-        return networks;
-      } catch (e) {
-        console.error("Failed to load central networks", e);
-        return [];
-      } finally {
-        appStore.setLoading(false);
+    loadCentralNetworks: async (options?: { silent?: boolean }) => {
+      if (centralNetworksPromise) {
+        return centralNetworksPromise;
       }
+
+      const silent = options?.silent ?? false;
+      update(s => ({ ...s, centralLoading: true }));
+      if (!silent) appStore.setLoading(true);
+
+      centralNetworksPromise = (async () => {
+        try {
+          let currentToken = '';
+          update(s => {
+            currentToken = s.apiToken;
+            return s;
+          });
+
+          if (!currentToken) {
+            currentToken = await CentralApi.getApiToken();
+            if (currentToken) {
+              update(s => ({ ...s, apiToken: currentToken }));
+            }
+          }
+
+          if (!currentToken) {
+            update(s => ({ ...s, centralNetworks: [] }));
+            return [];
+          }
+
+          const networks = await CentralApi.getNetworks();
+          update(s => ({ ...s, centralNetworks: networks }));
+          return networks;
+        } catch (e) {
+          console.error("Failed to load central networks", e);
+          return [];
+        } finally {
+          update(s => ({ ...s, centralLoading: false }));
+          if (!silent) appStore.setLoading(false);
+          centralNetworksPromise = null;
+        }
+      })();
+
+      return centralNetworksPromise;
+    },
+
+    setCentralMembers: (networkId: string, members: CentralMember[]) => {
+      update(s => ({
+        ...s,
+        centralMembers: { ...s.centralMembers, [networkId]: members },
+      }));
     },
 
     loadCentralMembers: async (networkId: string) => {

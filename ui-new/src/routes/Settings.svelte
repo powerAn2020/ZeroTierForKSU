@@ -15,7 +15,8 @@
   import Label from "@/lib/components/ui/label/Label.svelte";
   import Input from "@/lib/components/ui/input/Input.svelte";
   import { appStore } from "@/stores/app";
-  import { cn, STORAGE_KEYS, getStorageItem } from "@/lib/utils";
+  import { zerotierStore } from "@/stores/zerotier";
+  import { cn, STORAGE_KEYS, getStorageItem, afterNextPaint } from "@/lib/utils";
   import { KsuApi } from "@/api/ksu";
   import { toast } from "@/stores/toast";
   import { t, locale } from "svelte-i18n";
@@ -189,9 +190,14 @@
   }
 
   async function updateApiToken(v: string) {
-    settings.apiToken = v;
+    const trimmed = v.trim();
+    settings.apiToken = trimmed;
     try {
-      await KsuApi.updateApiToken(v);
+      await KsuApi.updateApiToken(trimmed);
+      zerotierStore.setApiToken(trimmed);
+      if (trimmed) {
+        zerotierStore.loadCentralNetworks({ silent: true });
+      }
       toast.success($t("settings.toasts.tokenUpdated"));
     } catch (e: any) {
       toast.error(
@@ -217,13 +223,15 @@
   }
 
   onMount(() => {
-    loadSettings();
+    return afterNextPaint(() => {
+      loadSettings();
+    });
   });
 </script>
 
 <div class="p-4 space-y-6 pb-24">
   <div
-    class="sticky top-0 z-50 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 py-4 -mt-4 -mx-4 px-4 border-b mb-6"
+    class="sticky top-0 z-50 bg-background/95 py-4 -mt-4 -mx-4 px-4 border-b mb-6"
   >
     <h1 class="text-2xl font-bold tracking-tight">{$t("settings.title")}</h1>
   </div>

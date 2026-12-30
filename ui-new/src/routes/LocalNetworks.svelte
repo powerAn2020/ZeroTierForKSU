@@ -7,9 +7,10 @@
   import Input from "@/lib/components/ui/input/Input.svelte";
   import LocalNetworkCard from "@/lib/components/custom/LocalNetworkCard.svelte";
   import MoonJoinForm from "@/lib/components/custom/MoonJoinForm.svelte";
+  import { appStore } from "@/stores/app";
   import { zerotierStore } from "@/stores/zerotier";
-  import { LocalApi } from "@/api/local";
-  import { cn } from "@/lib/utils";
+  import { LocalApi, isServiceNotRunningError } from "@/api/local";
+  import { cn, afterNextPaint, formatApiError } from "@/lib/utils";
 
   import { toast } from "@/stores/toast";
   import { confirm as confirmStore } from "@/stores/confirm";
@@ -42,9 +43,10 @@
       showJoinInput = false;
       toast.success($t("local.joinSuccess"));
     } catch (e: any) {
+      if (isServiceNotRunningError(e)) appStore.setServiceStatus(false);
       console.error("Join failed", e);
       toast.error(
-        $t("local.joinFailed", { values: { error: e.message || e } }),
+        $t("local.joinFailed", { values: { error: formatApiError(e, $t) } }),
       );
     } finally {
       isJoining = false;
@@ -63,7 +65,9 @@
           toast.success($t("local.pauseSuccess"));
         } catch (e: any) {
           console.error("Pause failed", e);
-          toast.error($t("local.pauseFailed", { values: { error: e.message || e } }));
+          toast.error(
+            $t("local.pauseFailed", { values: { error: formatApiError(e, $t) } }),
+          );
         } finally {
           setNetworkBusy(network.id, false);
         }
@@ -79,7 +83,9 @@
       toast.success($t("local.resumeSuccess"));
     } catch (e: any) {
       console.error("Resume failed", e);
-      toast.error($t("local.resumeFailed", { values: { error: e.message || e } }));
+      toast.error(
+        $t("local.resumeFailed", { values: { error: formatApiError(e, $t) } }),
+      );
     } finally {
       setNetworkBusy(paused.id, false);
     }
@@ -98,7 +104,9 @@
           toast.success($t("local.deleteSuccess"));
         } catch (e: any) {
           console.error("Delete failed", e);
-          toast.error($t("local.deleteFailed", { values: { error: e.message || e } }));
+          toast.error(
+            $t("local.deleteFailed", { values: { error: formatApiError(e, $t) } }),
+          );
         } finally {
           setNetworkBusy(networkId, false);
         }
@@ -116,13 +124,15 @@
   }
 
   onMount(() => {
-    refresh();
+    return afterNextPaint(() => {
+      refresh();
+    });
   });
 </script>
 
 <div class="p-4 space-y-4 pb-24">
   <div
-    class="sticky top-0 z-50 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 py-4 -mt-4 -mx-4 px-4 border-b mb-4 flex items-center justify-between"
+    class="sticky top-0 z-50 bg-background/95 py-4 -mt-4 -mx-4 px-4 border-b mb-4 flex items-center justify-between"
   >
     <h1 class="text-2xl font-bold tracking-tight">{$t("local.title")}</h1>
     <Button
