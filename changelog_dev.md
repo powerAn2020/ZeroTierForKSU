@@ -33,3 +33,5 @@ Recommended actions for ZeroTier Central users:
    Stability & bug fixes: separate read/write PID checks in `api.sh` to prevent silent failures and lost snapshots when `zerotier-one` is killed; fix Central DNS "Add Server" button; persist update channel selection in `zerotier.sh`; complete missing i18n strings across UI
 7. Central 加载与交互优化：WebUI 命令执行改为异步非阻塞 `ksu.spawn` 彻底消除加载期间页面卡死与重试无响应；放宽 `curl` 连接/总超时并兼容本地无 `cacert.pem` 场景；补充 Central 错误卡片、重试按钮与空状态，仪表盘未完成加载时显示 `-`  
    Central loading & responsiveness: switch WebUI command execution to non-blocking `ksu.spawn` to eliminate UI freezes and unresponsive retries; increase `curl` connect/total timeouts and guard optional `cacert.pem`; add Central error card with retry button and empty state, and show `-` on Dashboard until loaded
+8. 布局与更新源修复：修复节点信息页与 Moon 页因长 IPv6 撑宽导致的整页横向滑动与底栏丢失问题；修复 `dev` 预发布包 `module.prop` 写死更新地址的问题，改为独立 `update` 分支托管固定更新源  
+   Layout & updater fixes: fix horizontal overflow and missing bottom nav caused by long IPv6 paths on the Peers and Moons pages; stop hardcoding tagged update URLs in `dev` `module.prop` and publish fixed metadata to the dedicated `update` branch
