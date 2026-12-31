@@ -303,7 +303,18 @@
     },
     "loadFailed": "Failed to load members: {error}",
     "saveFailed": "Failed to save changes: {error}",
-    "deleteFailed": "Failed to delete member: {error}"
+    "deleteFailed": "Failed to delete member: {error}",
+    "capabilities": {
+      "title": "Capabilities",
+      "default": "default"
+    },
+    "tags": {
+      "title": "Tags",
+      "unset": "Use default",
+      "defaultValue": "default: {value}",
+      "clear": "Clear",
+      "valuePlaceholder": "Unsigned integer"
+    }
   },
   "centralSettings": {
     "title": "Network Settings",
@@ -347,6 +358,33 @@
       "multicast": "Multicast Recipient Limit",
       "broadcast": "Enable Broadcast (Multicast)",
       "broadcastDesc": "Allow broadcast and multicast traffic"
+    },
+    "flowRules": {
+      "title": "Flow Rules",
+      "desc": "Validated and compiled locally with the official ZeroTier rule compiler. Submitted with the top Save button only when modified.",
+      "badgeSummary": "{rules} rules · {caps} caps · {tags} tags",
+      "badgeError": "Syntax Error",
+      "modified": "Modified",
+      "statusValid": "Compiled successfully: {rules} rules, {caps} capabilities, {tags} tags",
+      "statusError": "Line {line}, Col {column}: {message}",
+      "saveBlocked": "Flow Rules failed to compile (Line {line}, Col {column}): {message}",
+      "restoreDefault": "Restore Default",
+      "revert": "Revert",
+      "wordWrap": "Word Wrap",
+      "templatesTitle": "Rule Templates",
+      "templates": {
+        "default": "Official Default",
+        "defaultDesc": "Allow IPv4, ARP, and IPv6 traffic",
+        "ipv4Only": "IPv4 / ARP Only",
+        "ipv4OnlyDesc": "Allow only IPv4 and ARP, drop IPv6 and others",
+        "hubAndSpoke": "Client Isolation",
+        "hubAndSpokeDesc": "Allow traffic only to/from gateway-tagged nodes",
+        "deptAndSsh": "Dept & SSH Example",
+        "deptAndSshDesc": "Includes SSH capability, department enum, and perms flags"
+      },
+      "placeholder": "Enter ZeroTier Flow Rules script...",
+      "previewTitle": "Compiled JSON Preview",
+      "previewError": "Fix syntax errors to preview compiled output."
     }
   }
 }

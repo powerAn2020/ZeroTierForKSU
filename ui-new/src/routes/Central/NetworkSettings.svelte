@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, onDestroy } from "svelte";
   import { pop } from "@/lib/router";
   import { t } from "svelte-i18n";
   import { ArrowLeft, Plus, Trash2, Save } from "lucide-svelte";
@@ -7,10 +7,15 @@
   import Input from "@/lib/components/ui/input/Input.svelte";
   import Label from "@/lib/components/ui/label/Label.svelte";
   import Switch from "@/lib/components/ui/switch/Switch.svelte";
+  import FlowRulesEditor from "@/lib/components/custom/FlowRulesEditor.svelte";
   import { CentralApi } from "@/api/central";
   import { toast } from "@/stores/toast";
   import type { CentralNetwork } from "@/types/zerotier";
   import { cn, afterNextPaint } from "@/lib/utils";
+  import {
+    compileFlowRules,
+    type FlowRulesCompileResult,
+  } from "@/lib/flowRules";
 
   export let params: { id: string };
 
@@ -34,11 +39,41 @@
   };
 
   let initialConfig = "";
-  $: hasChanges = initialConfig !== JSON.stringify(config);
+  let rulesSource = "";
+  let initialRulesSource = "";
+  let flowRulesExpanded = false;
+  let flowRulesCompile: FlowRulesCompileResult = compileFlowRules("");
+  let compileTimer: ReturnType<typeof setTimeout> | null = null;
+
+  $: rulesDirty = rulesSource !== initialRulesSource;
+  $: hasChanges = initialConfig !== JSON.stringify(config) || rulesDirty;
 
   // Route input state
   let newRoute = { target: "", via: "" };
   let newCidr = "";
+
+  function handleFlowRulesChange(
+    e: CustomEvent<{ value: string; immediate: boolean }>,
+  ) {
+    const { value, immediate } = e.detail;
+    rulesSource = value;
+    if (compileTimer) {
+      clearTimeout(compileTimer);
+      compileTimer = null;
+    }
+    if (immediate) {
+      flowRulesCompile = compileFlowRules(value);
+    } else {
+      compileTimer = setTimeout(() => {
+        flowRulesCompile = compileFlowRules(rulesSource);
+        compileTimer = null;
+      }, 120);
+    }
+  }
+
+  onDestroy(() => {
+    if (compileTimer) clearTimeout(compileTimer);
+  });
 
   onMount(() => {
     return afterNextPaint(() => {
@@ -78,6 +113,13 @@
             : [],
         };
         initialConfig = JSON.stringify(config);
+        if (compileTimer) {
+          clearTimeout(compileTimer);
+          compileTimer = null;
+        }
+        rulesSource = network.rulesSource ?? "";
+        initialRulesSource = rulesSource;
+        flowRulesCompile = compileFlowRules(rulesSource);
       }
     } catch (e: any) {
       toast.error(
@@ -93,7 +135,7 @@
     saving = true;
     try {
       // Construct API payload structure
-      const payload = {
+      const payload: Record<string, any> = {
         config: {
           name: config.name,
           private: config.private,
@@ -113,6 +155,34 @@
         },
         description: config.description,
       };
+
+      if (rulesDirty) {
+        if (compileTimer) {
+          clearTimeout(compileTimer);
+          compileTimer = null;
+        }
+        const compiled = compileFlowRules(rulesSource);
+        flowRulesCompile = compiled;
+        if (!compiled.ok) {
+          flowRulesExpanded = true;
+          toast.error(
+            $t("centralSettings.flowRules.saveBlocked", {
+              values: {
+                line: compiled.error?.line ?? 0,
+                column: compiled.error?.column ?? 0,
+                message: compiled.error?.message ?? "",
+              },
+            }),
+          );
+          return;
+        }
+        payload.rulesSource = rulesSource;
+        payload.capabilitiesByName = compiled.capabilitiesByName;
+        payload.tagsByName = compiled.tagsByName;
+        payload.config.rules = compiled.rules;
+        payload.config.capabilities = compiled.capabilities;
+        payload.config.tags = compiled.tags;
+      }
 
       await CentralApi.updateNetwork(network.id, payload);
       toast.success($t("common.success"));
@@ -287,7 +357,7 @@
       ></div>
     </div>
   {:else if network}
-    <div class="grid gap-6">
+    <div class="grid grid-cols-1 gap-6">
       <!-- General -->
       <div class="bg-card border rounded-lg p-4 space-y-4">
         <h2 class="text-lg font-semibold border-b pb-2">
@@ -507,6 +577,16 @@
           <Switch bind:checked={config.enableBroadcast} />
         </div>
       </div>
+
+      <!-- Flow Rules -->
+      <FlowRulesEditor
+        value={rulesSource}
+        initialValue={initialRulesSource}
+        bind:expanded={flowRulesExpanded}
+        dirty={rulesDirty}
+        compileResult={flowRulesCompile}
+        on:change={handleFlowRulesChange}
+      />
     </div>
   {/if}
 </div>

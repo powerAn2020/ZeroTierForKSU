@@ -74,7 +74,7 @@ export interface CentralNetwork {
   config: {
     id: string;
     creationTime: number;
-    capabilities: any[];
+    capabilities: { id: number; default?: boolean; rules?: any[] }[];
     enableBroadcast: boolean;
     ipAssignmentPools: { ipRangeStart: string; ipRangeEnd: string }[];
     mtu: number;
@@ -85,7 +85,7 @@ export interface CentralNetwork {
     remoteTraceTarget: any;
     routes: { target: string; via?: string }[];
     rules: any[];
-    tags: any[];
+    tags: { id: number; default: number | null }[];
     v4AssignMode: { zt: boolean };
     v6AssignMode: { zt: boolean; "6plane": boolean; rfc4193: boolean };
     dns: { domain: string; servers: string[] };
@@ -98,8 +98,15 @@ export interface CentralNetwork {
   onlineMemberCount: number;
   authorizedMemberCount: number;
   totalMemberCount: number;
-  capabilitiesByName: { [key: string]: any };
-  tagsByName: { [key: string]: any };
+  capabilitiesByName: { [key: string]: number };
+  tagsByName: {
+    [key: string]: {
+      id: number;
+      default: number | null;
+      enums: Record<string, number>;
+      flags: Record<string, number>;
+    };
+  };
 }
 
 export interface CentralMember {
@@ -113,7 +120,7 @@ export interface CentralMember {
     activeBridge: boolean;
     address: string;
     authorized: boolean;
-    capabilities: any[];
+    capabilities: number[];
     creationTime: number;
     id: string;
     identity: string;
@@ -124,7 +131,7 @@ export interface CentralMember {
     remoteTraceLevel: number;
     remoteTraceTarget: any;
     revision: number;
-    tags: any[];
+    tags: [number, number][];
     vMajor: number;
     vMinor: number;
     vRev: number;

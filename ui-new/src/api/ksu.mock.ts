@@ -13,6 +13,93 @@ export class KsuApiMock {
   private static mockBranch: "main" | "dev" = "main";
   private static mockPausedNetworks: any[] = [];
   private static mockPausedMoons: any[] = [];
+  private static mockCentralNetworks: any[] = [
+    {
+      id: "8056c2e21c000001",
+      description: "Demo Central Network",
+      config: {
+        id: "8056c2e21c000001",
+        name: "Mock Central Network 1",
+        private: true,
+        v4AssignMode: { zt: true },
+        v6AssignMode: { zt: false, "6plane": false, rfc4193: false },
+        mtu: 2800,
+        multicastLimit: 32,
+        dns: { domain: "", servers: [] },
+        routes: [{ target: "10.0.0.0/24" }],
+        enableBroadcast: true,
+        ipAssignmentPools: [{ ipRangeStart: "10.0.0.1", ipRangeEnd: "10.0.0.254" }],
+        rules: [],
+        capabilities: [],
+        tags: []
+      },
+      rulesSource: "drop\n\tnot ethertype ipv4\n\tand not ethertype arp\n\tand not ethertype ipv6\n;\n\naccept;\n",
+      capabilitiesByName: {},
+      tagsByName: {},
+      status: "OK",
+      type: "PRIVATE",
+      allowManaged: true,
+      allowGlobal: false,
+      allowDefault: false,
+      allowDNS: false,
+      onlineMemberCount: 5,
+      authorizedMemberCount: 10,
+      totalMemberCount: 12
+    }
+  ];
+  private static mockCentralMembers: any[] = [
+    {
+      nodeId: "a1b2c3d4e5",
+      networkId: "8056c2e21c000001",
+      online: true,
+      lastOnline: 1690000000000,
+      physicalAddress: "1.2.3.4",
+      clientVersion: "1.10.6",
+      name: "My Phone",
+      description: "Pixel 7 Pro",
+      config: {
+        authorized: true,
+        activeBridge: false,
+        ipAssignments: ["10.0.0.1"],
+        capabilities: [],
+        tags: []
+      }
+    },
+    {
+      nodeId: "deadbeef00",
+      networkId: "8056c2e21c000001",
+      online: false,
+      lastOnline: 1680000000000,
+      physicalAddress: "5.6.7.8",
+      clientVersion: "1.10.5",
+      name: "Laptop",
+      description: "MacBook Pro",
+      config: {
+        authorized: true,
+        activeBridge: false,
+        ipAssignments: ["10.0.0.2"],
+        capabilities: [],
+        tags: []
+      }
+    },
+    {
+      nodeId: "cafebabe11",
+      networkId: "8056c2e21c000001",
+      online: true,
+      lastOnline: 1690010000000,
+      physicalAddress: "9.10.11.12",
+      clientVersion: "1.10.6",
+      name: "Unauthorized Node",
+      description: "Pending approval",
+      config: {
+        authorized: false,
+        activeBridge: false,
+        ipAssignments: [],
+        capabilities: [],
+        tags: []
+      }
+    }
+  ];
   private static mockLocalNetworks: any[] = [
     {
       id: "8056c2e21c000001",
@@ -257,78 +344,61 @@ export class KsuApiMock {
               "versionRev": 6
             }));
           }
+        } else if (cmd.includes('central network modify')) {
+          const match = cmd.match(/central network modify\s+(\S+)\s+'([\s\S]*)'$/);
+          const netId = match ? match[1] : "";
+          const body = match && match[2] ? JSON.parse(match[2].replace(/'\\''/g, "'")) : {};
+          const idx = KsuApiMock.mockCentralNetworks.findIndex((n) => n.id === netId);
+          if (idx >= 0) {
+            const cur = KsuApiMock.mockCentralNetworks[idx];
+            KsuApiMock.mockCentralNetworks[idx] = {
+              ...cur,
+              description: body.description ?? cur.description,
+              rulesSource: body.rulesSource ?? cur.rulesSource,
+              capabilitiesByName: body.capabilitiesByName ?? cur.capabilitiesByName,
+              tagsByName: body.tagsByName ?? cur.tagsByName,
+              config: { ...cur.config, ...(body.config || {}) }
+            };
+            resolve(JSON.stringify(KsuApiMock.mockCentralNetworks[idx]));
+          } else {
+            resolve("{}");
+          }
+        } else if (cmd.includes('central member modify')) {
+          const match = cmd.match(/central member modify\s+(\S+)\s+(\S+)\s+'([\s\S]*)'$/);
+          const memberId = match ? match[2] : "";
+          const body = match && match[3] ? JSON.parse(match[3].replace(/'\\''/g, "'")) : {};
+          const idx = KsuApiMock.mockCentralMembers.findIndex((m) => m.nodeId === memberId);
+          if (idx >= 0) {
+            const cur = KsuApiMock.mockCentralMembers[idx];
+            KsuApiMock.mockCentralMembers[idx] = {
+              ...cur,
+              name: body.name ?? cur.name,
+              description: body.description ?? cur.description,
+              config: { ...cur.config, ...(body.config || {}) }
+            };
+            resolve(JSON.stringify(KsuApiMock.mockCentralMembers[idx]));
+          } else {
+            resolve("{}");
+          }
         } else if (cmd.includes('network list')) {
           if (!cmd.includes('central') && !KsuApiMock.mockRunning) {
             resolve("{}");
             return;
           }
           if (cmd.includes('central')) {
-
-            // central network list mock
-            resolve(JSON.stringify([
-              {
-                id: "8056c2e21c000001",
-                config: { name: "Mock Central Network 1", private: true, routes: [{ target: "10.0.0.0/24" }] },
-                status: "OK",
-                type: "PRIVATE",
-                allowManaged: true,
-                allowGlobal: false,
-                allowDefault: false,
-                allowDNS: false,
-                onlineMemberCount: 5,
-                authorizedMemberCount: 10,
-                totalMemberCount: 12
-              }
-            ]));
+            const idMatch = cmd.match(/central network list\s+(\S+)/);
+            if (idMatch) {
+              const found = KsuApiMock.mockCentralNetworks.find((n) => n.id === idMatch[1]);
+              resolve(JSON.stringify(found || KsuApiMock.mockCentralNetworks[0] || {}));
+            } else {
+              resolve(JSON.stringify(KsuApiMock.mockCentralNetworks));
+            }
           } else {
             // local network list mock
             resolve(JSON.stringify(KsuApiMock.mockLocalNetworks));
           }
         } else if (cmd.includes('member list')) {
-          resolve(JSON.stringify([
-            {
-              nodeId: "a1b2c3d4e5",
-              networkId: "8056c2e21c000001",
-              online: true,
-              lastOnline: 1690000000000,
-              physicalAddress: "1.2.3.4",
-              clientVersion: "1.10.6",
-              name: "My Phone",
-              description: "Pixel 7 Pro",
-              config: {
-                authorized: true,
-                ipAssignments: ["10.0.0.1"]
-              }
-            },
-            {
-              nodeId: "deadbeef00",
-              networkId: "8056c2e21c000001",
-              online: false,
-              lastOnline: 1680000000000,
-              physicalAddress: "5.6.7.8",
-              clientVersion: "1.10.5",
-              name: "Laptop",
-              description: "MacBook Pro",
-              config: {
-                authorized: true,
-                ipAssignments: ["10.0.0.2"]
-              }
-            },
-            {
-              nodeId: "cafebabe11",
-              networkId: "8056c2e21c000001",
-              online: true,
-              lastOnline: 1690010000000,
-              physicalAddress: "9.10.11.12",
-              clientVersion: "1.10.6",
-              name: "Unauthorized Node",
-              description: "Pending approval",
-              config: {
-                authorized: false,
-                ipAssignments: []
-              }
-            }
-          ]));
+          resolve(JSON.stringify(KsuApiMock.mockCentralMembers));
         } else if (cmd.includes('peer list')) {
           if (!KsuApiMock.mockRunning) {
             resolve("{}");

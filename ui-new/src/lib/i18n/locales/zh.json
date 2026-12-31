@@ -303,7 +303,18 @@
     },
     "loadFailed": "加载成员失败: {error}",
     "saveFailed": "保存修改失败: {error}",
-    "deleteFailed": "删除成员失败: {error}"
+    "deleteFailed": "删除成员失败: {error}",
+    "capabilities": {
+      "title": "能力 (Capabilities)",
+      "default": "默认"
+    },
+    "tags": {
+      "title": "标签 (Tags)",
+      "unset": "跟随默认",
+      "defaultValue": "默认: {value}",
+      "clear": "清除",
+      "valuePlaceholder": "整数值"
+    }
   },
   "centralSettings": {
     "title": "网络设置",
@@ -347,6 +358,33 @@
       "multicast": "组播接收限制",
       "broadcast": "启用广播 (组播)",
       "broadcastDesc": "允许广播和组播流量"
+    },
+    "flowRules": {
+      "title": "Flow Rules",
+      "desc": "使用 ZeroTier 官方规则编译器在本地实时校验与编译，仅在修改规则后随顶部「保存」一并提交。",
+      "badgeSummary": "{rules} 规则 · {caps} 能力 · {tags} 标签",
+      "badgeError": "语法错误",
+      "modified": "已修改",
+      "statusValid": "编译通过：{rules} 条规则、{caps} 个能力、{tags} 个标签",
+      "statusError": "第 {line} 行第 {column} 列：{message}",
+      "saveBlocked": "Flow Rules 编译失败（第 {line} 行第 {column} 列）：{message}",
+      "restoreDefault": "恢复默认规则",
+      "revert": "撤销修改",
+      "wordWrap": "自动换行",
+      "templatesTitle": "常用规则模板",
+      "templates": {
+        "default": "官方默认",
+        "defaultDesc": "放行 IPv4、ARP 与 IPv6 流量",
+        "ipv4Only": "仅 IPv4/ARP",
+        "ipv4OnlyDesc": "仅放行 IPv4 与 ARP，丢弃 IPv6 及其他帧",
+        "hubAndSpoke": "成员隔离",
+        "hubAndSpokeDesc": "通过 role 标签仅允许与 gateway 节点互通",
+        "deptAndSsh": "部门与 SSH 示例",
+        "deptAndSshDesc": "包含 SSH Capability、department 枚举及 perms 标志位"
+      },
+      "placeholder": "输入 ZeroTier Flow Rules 规则脚本...",
+      "previewTitle": "编译后 JSON 预览",
+      "previewError": "规则存在语法错误，修正后可预览编译结果。"
     }
   }
 }

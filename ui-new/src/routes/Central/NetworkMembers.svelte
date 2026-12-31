@@ -16,6 +16,7 @@
   import Input from "@/lib/components/ui/input/Input.svelte";
   import Label from "@/lib/components/ui/label/Label.svelte";
   import Switch from "@/lib/components/ui/switch/Switch.svelte";
+  import Select from "@/lib/components/ui/select/Select.svelte";
   import { CentralApi } from "@/api/central";
   import { appStore } from "@/stores/app";
   import { zerotierStore } from "@/stores/zerotier";
@@ -28,29 +29,75 @@
     formatRelativeTime,
     afterNextPaint,
   } from "@/lib/utils";
+  import {
+    extractNetworkCapabilities,
+    extractNetworkTags,
+    type NetworkCapabilityDef,
+    type NetworkTagDef,
+  } from "@/lib/flowRules";
   import type { CentralMember } from "@/types/zerotier";
 
   export let params: { id: string } = { id: "" };
 
   let members: CentralMember[] = [];
+  let networkCaps: NetworkCapabilityDef[] = [];
+  let networkTags: NetworkTagDef[] = [];
   let loading = true;
   let saving = false;
 
   // Track modified members by ID
   let dirtyMembers = new Set<string>();
 
+  function normalizeMember(m: CentralMember): CentralMember {
+    const rawCaps = Array.isArray(m.config?.capabilities)
+      ? m.config.capabilities
+          .map((c) => Number(c))
+          .filter((c) => Number.isFinite(c))
+      : [];
+    const rawTags: [number, number][] = Array.isArray(m.config?.tags)
+      ? m.config.tags
+          .filter((pair) => Array.isArray(pair) && pair.length >= 2)
+          .map(
+            (pair): [number, number] => [
+              Number(pair[0]),
+              Number(pair[1]) >>> 0,
+            ],
+          )
+          .filter(([id]) => Number.isFinite(id))
+      : [];
+    return {
+      ...m,
+      config: {
+        ...m.config,
+        ipAssignments: Array.isArray(m.config?.ipAssignments)
+          ? [...m.config.ipAssignments]
+          : [],
+        capabilities: rawCaps,
+        tags: rawTags,
+      },
+    };
+  }
+
   async function loadMembers() {
     const cached = $zerotierStore.centralMembers[params.id];
     if (members.length === 0 && cached && cached.length > 0) {
-      members = cached.map((m) => ({
-        ...m,
-        config: { ...m.config, ipAssignments: [...m.config.ipAssignments] },
-      }));
+      members = cached.map(normalizeMember);
     }
     loading = true;
     appStore.setLoading(true);
     try {
-      members = await CentralApi.getMembers(params.id);
+      const [fetchedMembers, fetchedNetwork] = await Promise.all([
+        CentralApi.getMembers(params.id),
+        CentralApi.getNetwork(params.id).catch(() => null),
+      ]);
+      const targetNetwork =
+        fetchedNetwork ||
+        $zerotierStore.centralNetworks.find((n) => n.id === params.id) ||
+        null;
+      networkCaps = extractNetworkCapabilities(targetNetwork);
+      networkTags = extractNetworkTags(targetNetwork);
+
+      members = fetchedMembers.map(normalizeMember);
       zerotierStore.setCentralMembers(params.id, members);
 
       // Update cache
@@ -82,14 +129,22 @@
         const member = members.find((m) => m.nodeId === memberId);
         if (!member) return;
 
+        const configPayload: Record<string, any> = {
+          authorized: member.config.authorized,
+          activeBridge: member.config.activeBridge,
+          ipAssignments: member.config.ipAssignments,
+        };
+        if (networkCaps.length > 0) {
+          configPayload.capabilities = member.config.capabilities || [];
+        }
+        if (networkTags.length > 0) {
+          configPayload.tags = member.config.tags || [];
+        }
+
         const payload = {
           name: member.name,
           description: member.description,
-          config: {
-            authorized: member.config.authorized,
-            activeBridge: member.config.activeBridge,
-            ipAssignments: member.config.ipAssignments,
-          },
+          config: configPayload,
         };
         await CentralApi.updateMember(params.id, memberId, payload);
       });
@@ -106,6 +161,88 @@
       );
     } finally {
       saving = false;
+    }
+  }
+
+  function hasCapability(member: CentralMember, capId: number): boolean {
+    return (member.config.capabilities || []).includes(capId);
+  }
+
+  function toggleCapability(member: CentralMember, capId: number) {
+    const current = member.config.capabilities || [];
+    member.config.capabilities = current.includes(capId)
+      ? current.filter((id) => id !== capId)
+      : [...current, capId].sort((a, b) => a - b);
+    members = [...members];
+    markDirty(member.nodeId);
+  }
+
+  function getMemberTagValue(
+    member: CentralMember,
+    tagId: number,
+  ): number | null {
+    const entry = (member.config.tags || []).find((pair) => pair[0] === tagId);
+    return entry ? entry[1] : null;
+  }
+
+  function setMemberTagValue(
+    member: CentralMember,
+    tagId: number,
+    value: number | null,
+  ) {
+    const rest = (member.config.tags || []).filter((pair) => pair[0] !== tagId);
+    if (value === null || !Number.isFinite(value)) {
+      member.config.tags = rest;
+    } else {
+      const nextEntry: [number, number] = [tagId, value >>> 0];
+      member.config.tags = [...rest, nextEntry].sort(
+        (a, b) => a[0] - b[0],
+      );
+    }
+    members = [...members];
+    markDirty(member.nodeId);
+  }
+
+  function handleTagEnumChange(
+    member: CentralMember,
+    tagId: number,
+    raw: string,
+  ) {
+    if (raw === "") {
+      setMemberTagValue(member, tagId, null);
+      return;
+    }
+    const parsed = parseInt(raw, 10);
+    if (!Number.isNaN(parsed)) {
+      setMemberTagValue(member, tagId, parsed >>> 0);
+    }
+  }
+
+  function toggleTagFlag(
+    member: CentralMember,
+    tag: NetworkTagDef,
+    mask: number,
+  ) {
+    const current = getMemberTagValue(member, tag.id);
+    const base = current !== null ? current : (tag.default ?? 0);
+    const next =
+      (base & mask) === mask ? (base & ~mask) >>> 0 : (base | mask) >>> 0;
+    setMemberTagValue(member, tag.id, next);
+  }
+
+  function handleTagNumberInput(
+    member: CentralMember,
+    tagId: number,
+    raw: string,
+  ) {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      setMemberTagValue(member, tagId, null);
+      return;
+    }
+    const parsed = parseInt(trimmed, 10);
+    if (!Number.isNaN(parsed) && parsed >= 0) {
+      setMemberTagValue(member, tagId, parsed >>> 0);
     }
   }
 
@@ -250,11 +387,11 @@
       {$t("centralMembers.none")}
     </div>
   {:else}
-    <div class="grid gap-3">
+    <div class="grid grid-cols-1 gap-3">
       {#each members as member (member.nodeId)}
         <div
           class={cn(
-            "bg-card text-card-foreground border rounded-lg p-4 space-y-3 relative overflow-hidden transition-colors",
+            "bg-card text-card-foreground border rounded-lg p-4 space-y-3 relative w-full min-w-0 overflow-hidden transition-colors",
             dirtyMembers.has(member.nodeId) && "border-primary/50 bg-primary/5",
           )}
         >
@@ -420,6 +557,161 @@
                 disabled={loading || saving}
               />
             </div>
+
+            <!-- Capabilities (shown only when defined by network Flow Rules) -->
+            {#if networkCaps.length > 0}
+              <div class="border-t pt-2 mt-2 space-y-2">
+                <span class="font-medium text-muted-foreground block">
+                  {$t("centralMembers.capabilities.title")}
+                </span>
+                <div class="flex flex-wrap gap-1.5">
+                  {#each networkCaps as cap (cap.id)}
+                    {@const active = hasCapability(member, cap.id)}
+                    <button
+                      type="button"
+                      disabled={loading || saving}
+                      class={cn(
+                        "inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs border transition-colors active:opacity-70 disabled:opacity-50",
+                        active
+                          ? "bg-primary text-primary-foreground border-primary"
+                          : "bg-background text-foreground border-input hover:bg-muted",
+                      )}
+                      on:click={() => toggleCapability(member, cap.id)}
+                    >
+                      <span class="font-mono font-medium">{cap.name}</span>
+                      <span
+                        class={cn(
+                          "text-[10px] font-mono",
+                          active ? "opacity-80" : "text-muted-foreground",
+                        )}
+                      >
+                        #{cap.id}
+                      </span>
+                      {#if cap.default}
+                        <span
+                          class={cn(
+                            "text-[10px] px-1 rounded",
+                            active
+                              ? "bg-primary-foreground/20"
+                              : "bg-secondary text-secondary-foreground",
+                          )}
+                        >
+                          {$t("centralMembers.capabilities.default")}
+                        </span>
+                      {/if}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+            {/if}
+
+            <!-- Tags (shown only when defined by network Flow Rules) -->
+            {#if networkTags.length > 0}
+              <div class="border-t pt-2 mt-2 space-y-2.5">
+                <span class="font-medium text-muted-foreground block">
+                  {$t("centralMembers.tags.title")}
+                </span>
+                {#each networkTags as tag (tag.id)}
+                  {@const currentVal = getMemberTagValue(member, tag.id)}
+                  {@const enumEntries = Object.entries(tag.enums || {}).sort(
+                    (a, b) => a[1] - b[1],
+                  )}
+                  {@const flagEntries = Object.entries(tag.flags || {}).sort(
+                    (a, b) => a[1] - b[1],
+                  )}
+                  {@const effectiveVal =
+                    currentVal !== null ? currentVal : (tag.default ?? 0)}
+                  <div class="space-y-1.5 min-w-0">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
+                        <span class="text-xs font-mono font-medium">
+                          {tag.name}
+                        </span>
+                        <span class="text-[10px] font-mono text-muted-foreground">
+                          #{tag.id}
+                        </span>
+                        {#if tag.default !== null}
+                          <span class="text-[10px] text-muted-foreground">
+                            ({$t("centralMembers.tags.defaultValue", {
+                              values: { value: tag.default },
+                            })})
+                          </span>
+                        {/if}
+                      </div>
+                      {#if currentVal !== null}
+                        <button
+                          type="button"
+                          disabled={loading || saving}
+                          class="text-[10px] text-muted-foreground hover:text-destructive whitespace-nowrap"
+                          on:click={() => setMemberTagValue(member, tag.id, null)}
+                        >
+                          {$t("centralMembers.tags.clear")}
+                        </button>
+                      {/if}
+                    </div>
+
+                    {#if enumEntries.length > 0}
+                      <Select
+                        ariaLabel={tag.name}
+                        disabled={loading || saving}
+                        value={currentVal !== null ? String(currentVal) : ""}
+                        placeholder={$t("centralMembers.tags.unset")}
+                        options={[
+                          {
+                            value: "",
+                            label: $t("centralMembers.tags.unset"),
+                          },
+                          ...enumEntries.map(([enumName, enumVal]) => ({
+                            value: String(enumVal),
+                            label: enumName,
+                            meta: String(enumVal),
+                          })),
+                        ]}
+                        on:change={(e) =>
+                          handleTagEnumChange(member, tag.id, e.detail)}
+                      />
+                    {:else if flagEntries.length > 0}
+                      <div class="flex flex-wrap gap-1.5">
+                        {#each flagEntries as [flagName, mask]}
+                          {@const checked = (effectiveVal & mask) === mask}
+                          <button
+                            type="button"
+                            disabled={loading || saving}
+                            class={cn(
+                              "inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-mono border transition-colors active:opacity-70 disabled:opacity-50",
+                              checked
+                                ? "bg-primary text-primary-foreground border-primary"
+                                : "bg-background text-foreground border-input hover:bg-muted",
+                            )}
+                            on:click={() => toggleTagFlag(member, tag, mask)}
+                          >
+                            {flagName}
+                          </button>
+                        {/each}
+                      </div>
+                    {:else}
+                      <Input
+                        type="number"
+                        min="0"
+                        max="4294967295"
+                        class="h-8 font-mono text-xs"
+                        disabled={loading || saving}
+                        placeholder={tag.default !== null
+                          ? String(tag.default)
+                          : $t("centralMembers.tags.valuePlaceholder")}
+                        value={currentVal !== null ? String(currentVal) : ""}
+                        on:input={(e) =>
+                          handleTagNumberInput(
+                            member,
+                            tag.id,
+                            (e.target as HTMLInputElement).value,
+                          )}
+                      />
+                    {/if}
+                  </div>
+                {/each}
+              </div>
+            {/if}
           </div>
         </div>
       {/each}
