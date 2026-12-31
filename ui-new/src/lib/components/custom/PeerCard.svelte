@@ -38,7 +38,7 @@
 
 <div
   class={cn(
-    "bg-card text-card-foreground border rounded-xl p-4 shadow-sm flex flex-col gap-2 transition-colors",
+    "bg-card text-card-foreground border rounded-xl p-4 shadow-sm flex flex-col gap-2 w-full min-w-0 transition-colors",
     paused && "opacity-70 bg-muted/30",
   )}
 >
@@ -78,7 +78,7 @@
   </div>
 
   <!-- Paths -->
-  <div class="text-sm space-y-1 mt-2">
+  <div class="text-sm space-y-1 mt-2 min-w-0">
     {#if paused}
       {#if pausedHint}
         <div class="text-xs text-muted-foreground italic">
@@ -87,7 +87,7 @@
       {/if}
     {:else if sortedPaths.length > 0}
       {#each visiblePaths as path (path.address)}
-        <div class="flex justify-between items-center text-xs gap-2">
+        <div class="flex justify-between items-center text-xs gap-2 min-w-0">
           <button
             type="button"
             class="flex-1 min-w-0 overflow-x-auto no-scrollbar whitespace-nowrap text-left font-mono text-muted-foreground active:opacity-70"

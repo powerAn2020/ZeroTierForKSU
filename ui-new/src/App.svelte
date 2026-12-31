@@ -63,7 +63,7 @@
   </div>
 {:else}
   <main
-    class="min-h-screen bg-background text-foreground font-sans antialiased pb-16"
+    class="min-h-screen bg-background text-foreground font-sans antialiased pb-16 overflow-x-clip"
   >
     {#if $appStore.loading}
       <div

@@ -98,7 +98,7 @@
                   {groupedPeers[section.key].length}
                 </span>
               </h3>
-              <div class="grid gap-3">
+              <div class="grid grid-cols-1 gap-3">
                 {#each groupedPeers[section.key] as peer (peer.id)}
                   <PeerCard
                     id={peer.id}

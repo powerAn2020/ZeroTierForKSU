@@ -136,7 +136,7 @@
       <span>{$t("moons.noMoons")}</span>
     </div>
   {:else}
-    <div class="grid gap-3">
+    <div class="grid grid-cols-1 gap-3">
       {#each moons as moon (moon.id)}
         {@const busy = busyMoonIds.has(moon.id)}
         <PeerCard
