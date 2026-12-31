@@ -13,6 +13,241 @@ export class KsuApiMock {
   private static mockBranch: "main" | "dev" = "main";
   private static mockPausedNetworks: any[] = [];
   private static mockPausedMoons: any[] = [];
+  private static mockMoonGuardServers: any[] = [
+    {
+      id: "mg_demo_1",
+      name: "HK Moon Guard",
+      moonId: "moon000003",
+      baseUrl: "https://203.0.113.10:8443",
+      secret: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      allowInsecureTls: false,
+      createdAt: 1798680000000
+    }
+  ];
+  private static mockMoonGuardState: any = {
+    hostname: "moon-hk-01",
+    nft_table: "inet zt_moon_guard",
+    moon_port: 9993,
+    ban: { enabled: true, duration_hours: 24, active_peer_window_sec: 300 },
+    traffic_policy: { rate_mb_per_sec_threshold: 5.0, hourly_mb_threshold: 1024 },
+    traffic_stats: {
+      total_in_bytes: 157286400,
+      total_out_bytes: 262144000,
+      total_in_mb: 150.0,
+      total_out_mb: 250.0,
+      last_rate_mb_per_sec: 0.42,
+      hourly_mb: 186.5
+    },
+    channels: {
+      wecom_bot: { configured: false },
+      wecom_aibot: {
+        configured: true,
+        connected: true,
+        chatid: "admin_demo",
+        chat_type: 1,
+        admin_users: ["admin_demo"]
+      }
+    },
+    online_peers: [
+      {
+        address: "778cde7190",
+        role: "PLANET",
+        allowed: true,
+        note: "",
+        latency_ms: 42,
+        version: "-",
+        last_rx_ago_sec: 8,
+        paths: ["103.195.103.66/9993"]
+      },
+      {
+        address: "a1b2c3d4e5",
+        role: "LEAF",
+        allowed: true,
+        note: "My Phone",
+        latency_ms: 28,
+        version: "1.14.2",
+        last_rx_ago_sec: 12,
+        paths: ["198.51.100.12/9993"]
+      },
+      {
+        address: "deadbeef99",
+        role: "LEAF",
+        allowed: false,
+        note: "",
+        latency_ms: 95,
+        version: "1.14.1",
+        last_rx_ago_sec: 5,
+        paths: [
+          "203.0.113.99/41234",
+          "2001:db8:85a3:0000:0000:8a2e:0370:7334/41234"
+        ]
+      }
+    ],
+    whitelist: [
+      { node_id: "0123456789", note: "Controller", online: false },
+      { node_id: "a1b2c3d4e5", note: "My Phone", online: true }
+    ],
+    banned_ips: [
+      {
+        ip: "203.0.113.99",
+        node_id: "deadbeef99",
+        banned_at: 1798679000,
+        expires_at: 1798765400,
+        remaining_sec: 84210
+      },
+      {
+        ip: "2001:db8:85a3:0000:0000:8a2e:0370:7334",
+        node_id: "deadbeef99",
+        banned_at: 1798679500,
+        expires_at: 1798765900,
+        remaining_sec: 84710
+      }
+    ],
+    logs: [
+      "[2026-12-31 17:01:00] 巡检完成: 在线 3 个节点, 白名单 2, 封禁 IP 2",
+      "[2026-12-31 17:00:00] 检测到陌生节点 deadbeef99 (203.0.113.99)，已加入 nftables 封禁集合 (24h)",
+      "[2026-12-31 16:59:00] 当前速率 0.42 MB/s, 近 1 小时累计 186.5 MB"
+    ]
+  };
+
+  private static handleMoonGuardCommand(cmd: string): string {
+    if (cmd.includes('moon-guard config get')) {
+      return JSON.stringify(KsuApiMock.mockMoonGuardServers);
+    }
+    if (cmd.includes('moon-guard config set')) {
+      const m = cmd.match(/moon-guard config set\s+"?([A-Za-z0-9+/=]+)"?/);
+      if (m) {
+        KsuApiMock.mockMoonGuardServers = JSON.parse(fromBase64Utf8(m[1]));
+      }
+      return "done";
+    }
+    const reqMatch = cmd.match(
+      /moon-guard request\s+(GET|POST|PUT|DELETE)\s+"?([A-Za-z0-9+/=]+)"?\s+"?(\d+)"?\s+"?([A-Za-z0-9_.-]+)"?\s+"?([0-9a-fA-F]+)"?\s+"?([01])"?(?:\s+"?([A-Za-z0-9+/=]+)"?)?/,
+    );
+    if (!reqMatch) {
+      return `${JSON.stringify({ ok: false, error: "bad_request" })}\n__HTTP_STATUS__:400`;
+    }
+    const [, method, urlB64, , , , , bodyB64] = reqMatch;
+    const urlStr = fromBase64Utf8(urlB64);
+    const parsed = new URL(urlStr);
+    const path = parsed.pathname;
+    const body = bodyB64 ? JSON.parse(fromBase64Utf8(bodyB64)) : undefined;
+    const st = KsuApiMock.mockMoonGuardState;
+
+    if (parsed.hostname.includes('fail-auth')) {
+      return `${JSON.stringify({ error: "unauthorized" })}\n__HTTP_STATUS__:401`;
+    }
+
+    const ok = (data: unknown) => `${JSON.stringify(data)}\n__HTTP_STATUS__:200`;
+    const err = (code: number, msg: string) => `${JSON.stringify({ ok: false, error: msg })}\n__HTTP_STATUS__:${code}`;
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (method === 'GET' && path === '/api/v1/health') {
+      return ok({ ok: true, service: 'zt-moon-api', timestamp: nowSec });
+    }
+    if (method === 'GET' && path === '/api/v1/status') {
+      return ok({
+        timestamp: nowSec,
+        time_str: new Date().toISOString().replace('T', ' ').slice(0, 19),
+        hostname: st.hostname,
+        nft_table: st.nft_table,
+        moon_port: st.moon_port,
+        ban: st.ban,
+        traffic_policy: st.traffic_policy,
+        traffic_stats: st.traffic_stats,
+        channels: st.channels,
+        http_api: { enabled: true, host: "0.0.0.0", port: 8443, secret_configured: true },
+        online_peers: st.online_peers,
+        whitelist: st.whitelist,
+        banned_ips: st.banned_ips,
+      });
+    }
+    if (method === 'GET' && path === '/api/v1/whitelist') {
+      return ok({ ok: true, whitelist: st.whitelist });
+    }
+    if (method === 'POST' && path === '/api/v1/whitelist') {
+      const nodeId = String(body?.node_id || '').toLowerCase();
+      const note = String(body?.note || '');
+      if (!/^[0-9a-f]{10}$/.test(nodeId)) return err(400, 'invalid node_id');
+      const existing = st.whitelist.find((w: any) => w.node_id === nodeId);
+      const isOnline = st.online_peers.some((p: any) => p.address === nodeId);
+      if (existing) {
+        existing.note = note;
+        existing.online = isOnline;
+      } else {
+        st.whitelist.push({ node_id: nodeId, note, online: isOnline });
+      }
+      st.online_peers = st.online_peers.map((p: any) =>
+        p.address === nodeId ? { ...p, allowed: true, note } : p,
+      );
+      st.banned_ips = st.banned_ips.filter((b: any) => b.node_id !== nodeId);
+      st.logs.unshift(`[${new Date().toISOString().slice(11, 19)}] 白名单已添加 ${nodeId} ${note ? `(${note})` : ''}`);
+      return ok({ ok: true, message: 'added', node_id: nodeId });
+    }
+    if (method === 'DELETE' && path.startsWith('/api/v1/whitelist/')) {
+      const nodeId = decodeURIComponent(path.slice('/api/v1/whitelist/'.length)).toLowerCase();
+      st.whitelist = st.whitelist.filter((w: any) => w.node_id !== nodeId);
+      st.online_peers = st.online_peers.map((p: any) =>
+        p.address === nodeId && p.role === 'LEAF' ? { ...p, allowed: false, note: '' } : p,
+      );
+      st.logs.unshift(`[${new Date().toISOString().slice(11, 19)}] 白名单已移除 ${nodeId}`);
+      return ok({ ok: true, message: 'removed' });
+    }
+    if (method === 'GET' && path === '/api/v1/banned') {
+      return ok({ ok: true, banned_ips: st.banned_ips });
+    }
+    if (method === 'DELETE' && path.startsWith('/api/v1/banned/')) {
+      const ip = decodeURIComponent(path.slice('/api/v1/banned/'.length));
+      st.banned_ips = st.banned_ips.filter((b: any) => b.ip !== ip);
+      st.logs.unshift(`[${new Date().toISOString().slice(11, 19)}] 已解封 IP ${ip}`);
+      return ok({ ok: true, message: 'unbanned' });
+    }
+    if (method === 'POST' && path === '/api/v1/banned/clear') {
+      st.banned_ips = [];
+      st.logs.unshift(`[${new Date().toISOString().slice(11, 19)}] 已清空全部封禁 IP`);
+      return ok({ ok: true, message: 'cleared' });
+    }
+    if (method === 'GET' && path === '/api/v1/logs') {
+      const lines = Number(parsed.searchParams.get('lines') || '15');
+      return ok({ ok: true, lines: st.logs.slice(0, Math.max(1, Math.min(100, lines))) });
+    }
+    if (method === 'GET' && path === '/api/v1/config/policy') {
+      return ok({
+        ok: true,
+        moon_port: st.moon_port,
+        ban: { enabled: st.ban.enabled, duration_hours: st.ban.duration_hours },
+        traffic: st.traffic_policy,
+      });
+    }
+    if (method === 'PUT' && path === '/api/v1/policy/ban') {
+      if (typeof body?.enabled === 'boolean') st.ban.enabled = body.enabled;
+      if (typeof body?.duration_hours === 'number' && body.duration_hours > 0) {
+        st.ban.duration_hours = body.duration_hours;
+      }
+      st.logs.unshift(`[${new Date().toISOString().slice(11, 19)}] 封禁策略已更新: enabled=${st.ban.enabled}, duration=${st.ban.duration_hours}h`);
+      return ok({ ok: true, message: 'updated' });
+    }
+    if (method === 'PUT' && path === '/api/v1/policy/threshold') {
+      if (typeof body?.rate_mb_per_sec === 'number' && body.rate_mb_per_sec > 0) {
+        st.traffic_policy.rate_mb_per_sec_threshold = body.rate_mb_per_sec;
+      }
+      if (typeof body?.hourly_mb === 'number' && body.hourly_mb > 0) {
+        st.traffic_policy.hourly_mb_threshold = body.hourly_mb;
+      }
+      st.logs.unshift(`[${new Date().toISOString().slice(11, 19)}] 流量阈值已更新: ${st.traffic_policy.rate_mb_per_sec_threshold} MB/s, ${st.traffic_policy.hourly_mb_threshold} MB/h`);
+      return ok({ ok: true, message: 'updated' });
+    }
+    if (method === 'POST' && path === '/api/v1/actions/check') {
+      st.logs.unshift(`[${new Date().toISOString().slice(11, 19)}] 手动巡检完成`);
+      return ok({ ok: true, message: 'checked' });
+    }
+    if (method === 'POST' && path === '/api/v1/actions/test-notify') {
+      const mode = body?.mode === 'card' ? 'card' : 'notify';
+      st.logs.unshift(`[${new Date().toISOString().slice(11, 19)}] 已发送测试推送 (${mode})`);
+      return ok({ ok: true, message: `sent:${mode}` });
+    }
+    return err(404, 'not_found');
+  }
   private static mockCentralNetworks: any[] = [
     {
       id: "8056c2e21c000001",
@@ -179,6 +414,14 @@ export class KsuApiMock {
     // Mock responses for development without KSU
     return new Promise((resolve, reject) => {
       setTimeout(() => {
+        if (cmd.includes('api.sh moon-guard')) {
+          try {
+            resolve(KsuApiMock.handleMoonGuardCommand(cmd));
+          } catch (e: any) {
+            reject(e instanceof Error ? e : new Error(String(e)));
+          }
+          return;
+        }
         if (cmd.includes('zerotier.sh status')) {
           resolve(JSON.stringify({
             enable: KsuApiMock.mockRunning ? "1234" : "",

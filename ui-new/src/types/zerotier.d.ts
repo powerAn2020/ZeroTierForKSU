@@ -143,3 +143,106 @@ export interface CentralMember {
   protocolVersion: number;
   supportsRulesEngine: boolean;
 }
+
+export interface MoonGuardServer {
+  id: string;
+  name: string;
+  moonId?: string;
+  baseUrl: string;
+  secret: string;
+  allowInsecureTls: boolean;
+  createdAt?: number;
+}
+
+export interface MoonGuardOnlinePeer {
+  address: string;
+  role: "LEAF" | "PLANET" | "MOON" | string;
+  allowed: boolean;
+  note: string;
+  latency_ms: number;
+  version: string;
+  last_rx_ago_sec: number | null;
+  paths: string[];
+}
+
+export interface MoonGuardWhitelistItem {
+  node_id: string;
+  note: string;
+  online: boolean;
+}
+
+export interface MoonGuardBannedIp {
+  ip: string;
+  node_id: string;
+  banned_at: number;
+  expires_at: number;
+  remaining_sec: number;
+}
+
+export interface MoonGuardStatus {
+  timestamp: number;
+  time_str: string;
+  hostname: string;
+  nft_table: string;
+  moon_port: number;
+  ban: {
+    enabled: boolean;
+    duration_hours: number;
+    active_peer_window_sec: number;
+  };
+  traffic_policy: {
+    rate_mb_per_sec_threshold: number;
+    hourly_mb_threshold: number;
+  };
+  traffic_stats: {
+    total_in_bytes: number;
+    total_out_bytes: number;
+    total_in_mb: number;
+    total_out_mb: number;
+    last_rate_mb_per_sec: number;
+    hourly_mb: number;
+  };
+  channels: {
+    wecom_bot: { configured: boolean };
+    wecom_aibot: {
+      configured: boolean;
+      connected?: boolean;
+      chatid?: string;
+      chat_type?: number;
+      admin_users?: string[];
+    };
+  };
+  http_api: {
+    enabled: boolean;
+    host: string;
+    port: number;
+    secret_configured: boolean;
+  };
+  online_peers: MoonGuardOnlinePeer[];
+  whitelist: MoonGuardWhitelistItem[];
+  banned_ips: MoonGuardBannedIp[];
+}
+
+export interface MoonGuardPolicy {
+  ok: boolean;
+  moon_port: number;
+  ban: {
+    enabled: boolean;
+    duration_hours: number;
+  };
+  traffic: {
+    rate_mb_per_sec_threshold: number;
+    hourly_mb_threshold: number;
+  };
+}
+
+export interface MoonGuardHealth {
+  ok: boolean;
+  service: string;
+  timestamp: number;
+}
+
+export interface MoonGuardLogs {
+  ok: boolean;
+  lines: string[];
+}

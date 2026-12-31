@@ -69,6 +69,7 @@
           {$t("moons.paused")}
         </span>
       {/if}
+      <slot name="badges" />
     </div>
     {#if version}
       <div class="text-xs text-muted-foreground shrink-0">

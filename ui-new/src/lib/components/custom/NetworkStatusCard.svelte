@@ -3,6 +3,7 @@
 
   export let title: string;
   export let value: string | number;
+  export let subtitle = "";
   export let icon: any = undefined; // Lucide icon component
   export let status: "success" | "warning" | "error" | "default" = "default";
 
@@ -30,4 +31,7 @@
     {/if}
   </div>
   <div class={cn("text-2xl font-bold", statusColors[status])}>{value}</div>
+  {#if subtitle}
+    <div class="text-xs text-muted-foreground truncate">{subtitle}</div>
+  {/if}
 </div>

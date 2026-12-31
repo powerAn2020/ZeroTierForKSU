@@ -47,6 +47,9 @@
 ###       kind         value:[ network | moon ]
 ###       action       value:[ get | set ]
 ###       payload      value:[ base64 encoded JSON array ] (required for set)
+###     moon-guard                                  -- Manage zt-moon-guard configs and signed HTTPS requests
+###       config       value:[ get | set <base64> ]
+###       request      value:[ <METHOD> <URL_B64> <TS> <NONCE> <SIG> <INSECURE> [BODY_B64] ]
 ###
 ### Example:
 ###   help
@@ -92,6 +95,11 @@
 ###     sh api.sh paused network set W10=
 ###     sh api.sh paused moon get
 ###     sh api.sh paused moon set W10=
+###
+###   moon-guard
+###     sh api.sh moon-guard config get
+###     sh api.sh moon-guard config set W10=
+###     sh api.sh moon-guard request GET <URL_B64> <TS> <NONCE> <SIG> <0|1> [BODY_B64]
 ###
 
 MODDIR=${0%/*}
@@ -320,6 +328,164 @@ paused_data() {
     exit 1
   fi
 }
+
+moon_guard_config() {
+  action=$1
+  payload=$2
+  target_file="${ZTPATH}/moon_guards.json"
+
+  if [ "$action" = "get" ]; then
+    if [ -f "$target_file" ] && [ -s "$target_file" ]; then
+      cat "$target_file"
+    else
+      echo "[]"
+    fi
+  elif [ "$action" = "set" ]; then
+    if [ -z "$payload" ]; then
+      echo "Missing base64 payload" 1>&2
+      exit 1
+    fi
+    mkdir -p "${ZTPATH}"
+    tmp_file="${target_file}.tmp.$$"
+    printf '%s' "$payload" | $busybox base64 -d > "$tmp_file"
+    if [ $? -ne 0 ]; then
+      rm -f "$tmp_file"
+      echo "Failed to decode base64 payload" 1>&2
+      exit 1
+    fi
+    chmod 600 "$tmp_file"
+    if [ $? -ne 0 ]; then
+      rm -f "$tmp_file"
+      echo "Failed to set config permissions" 1>&2
+      exit 1
+    fi
+    mv "$tmp_file" "$target_file"
+    if [ $? -ne 0 ]; then
+      rm -f "$tmp_file"
+      echo "Failed to save config file" 1>&2
+      exit 1
+    fi
+    echo "done"
+  else
+    echo "Usage: api.sh moon-guard config [get|set] [base64]" 1>&2
+    exit 1
+  fi
+}
+
+moon_guard_request() {
+  method=$1
+  url_b64=$2
+  ts=$3
+  nonce=$4
+  sig=$5
+  insecure=$6
+  body_b64=$7
+
+  case "$method" in
+    GET|POST|PUT|DELETE) ;;
+    *)
+      echo "Invalid HTTP method" 1>&2
+      exit 1
+      ;;
+  esac
+
+  case "$ts" in
+    ''|*[!0-9]*)
+      echo "Invalid timestamp" 1>&2
+      exit 1
+      ;;
+  esac
+
+  case "$nonce" in
+    ''|*[!A-Za-z0-9_.-]*)
+      echo "Invalid nonce" 1>&2
+      exit 1
+      ;;
+  esac
+
+  case "$sig" in
+    ''|*[!0-9a-fA-F]*)
+      echo "Invalid signature" 1>&2
+      exit 1
+      ;;
+  esac
+
+  if [ "$insecure" != "0" ] && [ "$insecure" != "1" ]; then
+    echo "Invalid insecure flag" 1>&2
+    exit 1
+  fi
+
+  if [ -z "$url_b64" ]; then
+    echo "Missing URL payload" 1>&2
+    exit 1
+  fi
+
+  target_url=$(printf '%s' "$url_b64" | $busybox base64 -d 2>/dev/null)
+  if [ $? -ne 0 ] || [ -z "$target_url" ]; then
+    echo "Failed to decode URL" 1>&2
+    exit 1
+  fi
+
+  case "$target_url" in
+    *'
+'*|*''*)
+      echo "Invalid URL" 1>&2
+      exit 1
+      ;;
+    https://*|http://*) ;;
+    *)
+      echo "Invalid URL scheme" 1>&2
+      exit 1
+      ;;
+  esac
+
+  body_tmp=""
+  err_tmp="${ZTPATH}/.mg_err_$$.tmp"
+  mkdir -p "${ZTPATH}"
+
+  set -- -sS -A "ZerotierForKSU" --connect-timeout 10 --max-time 30
+  if [ -n "$DNS" ]; then
+    set -- "$@" --dns-servers "$DNS"
+  fi
+  if [ "$insecure" = "1" ]; then
+    set -- "$@" -k
+  fi
+  set -- "$@" -X "$method" \
+    -H "X-ZT-Timestamp: $ts" \
+    -H "X-ZT-Nonce: $nonce" \
+    -H "X-ZT-Signature: $sig" \
+    -w '\n__HTTP_STATUS__:%{http_code}'
+
+  if [ -n "$body_b64" ]; then
+    body_tmp="${ZTPATH}/.mg_req_$$.tmp"
+    printf '%s' "$body_b64" | $busybox base64 -d > "$body_tmp"
+    if [ $? -ne 0 ]; then
+      rm -f "$body_tmp" "$err_tmp"
+      echo "Failed to decode request body" 1>&2
+      exit 1
+    fi
+    chmod 600 "$body_tmp"
+    set -- "$@" -H "Content-Type: application/json; charset=utf-8" --data-binary "@$body_tmp"
+  fi
+
+  resp=$("${MODDIR}/bin/curl" "$@" "$target_url" 2>"$err_tmp")
+  rc=$?
+  err_msg=""
+  if [ -f "$err_tmp" ]; then
+    err_msg=$(cat "$err_tmp")
+  fi
+  rm -f "$err_tmp"
+  if [ -n "$body_tmp" ]; then
+    rm -f "$body_tmp"
+  fi
+
+  if [ "$rc" -ne 0 ]; then
+    echo "CURL_ERROR:${rc}:${err_msg}" 1>&2
+    exit "$rc"
+  fi
+
+  printf '%s' "$resp"
+}
 # =========================== Central API ===========================
 api_networks() {
   # $1 operation GET/POST/DELETE
@@ -527,6 +693,23 @@ dns)
 paused)
   shift
   paused_data "$1" "$2" "$3"
+  ;;
+moon-guard)
+  shift
+  sub=$1
+  shift
+  case "$sub" in
+  config)
+    moon_guard_config "$1" "$2"
+    ;;
+  request)
+    moon_guard_request "$1" "$2" "$3" "$4" "$5" "$6" "$7"
+    ;;
+  *)
+    echo "Usage: api.sh moon-guard [config|request] ..." 1>&2
+    exit 1
+    ;;
+  esac
   ;;
 *)
   help
